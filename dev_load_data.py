@@ -38,6 +38,10 @@ from fredapi import Fred
 
 load_dotenv()
 
+PERCENT_TO_DECIMAL = 1 / 100
+MONTHS_PER_YEAR = 12
+
+
 START_DATE = "1990-12-01"
 END_DATE = "2024-12-31"
 
@@ -101,11 +105,9 @@ def _build_invert_codes(db: wrds.Connection, codes: tuple[int, ...]) -> set[int]
         """
     )
     invert = set(
-        int(row.exrateintcode)
-        for row in meta.itertuples()
-        if row.tocurrcode == "USD"
+        int(row.exrateintcode) for row in meta.itertuples() if row.tocurrcode == "USD"
     )
-    print("  Inversion map (tocurrcode='USD' → stored as foreign/USD):")
+    print("  Inversion map (tocurrcode='USD' -> stored as foreign/USD):")
     for _, row in meta.sort_values("exrateintcode").iterrows():
         flag = "INVERT" if int(row["exrateintcode"]) in invert else "keep"
         print(f"    {int(row['exrateintcode']):5d}  {row['exratedesc']:<40s}  [{flag}]")
@@ -224,7 +226,7 @@ def _download_fred_series(
 
 def load_interest_rates() -> pd.DataFrame:
     """Return rates_df with PeriodIndex[M] and columns [USD, AUD, CAD, EUR, GBP, JPY, NZD].
-    Values are monthly decimals (annualized % / 1200).
+    Values are monthly decimals (annualized % / (100 * 12))).
     """
     api_key = os.environ.get("FRED_API_KEY")
     if not api_key:
@@ -261,7 +263,7 @@ def load_interest_rates() -> pd.DataFrame:
     ]
 
     # annualized % -> monthly decimal
-    rates_df = rates_df / 1200.0
+    rates_df = rates_df * PERCENT_TO_DECIMAL / MONTHS_PER_YEAR
 
     return rates_df
 
@@ -348,8 +350,17 @@ def sanity_check(panel: pd.DataFrame) -> None:
     ]
     cip_failures = []
     for ccy in currencies:
-        fp = (panel[f"fwd_{ccy}"] - panel[f"spot_{ccy}"]) / panel[f"spot_{ccy}"] * 1200
-        dr = (panel[f"rate_{ccy}"] - panel["rate_USD"]) * 1200
+        fp = (
+            (panel[f"fwd_{ccy}"] - panel[f"spot_{ccy}"])
+            / panel[f"spot_{ccy}"]
+            * PERCENT_TO_DECIMAL
+            / MONTHS_PER_YEAR
+        )
+        dr = (
+            (panel[f"rate_{ccy}"] - panel["rate_USD"])
+            * PERCENT_TO_DECIMAL
+            / MONTHS_PER_YEAR
+        )
         mean_dev = (fp + dr).abs().mean()
         if mean_dev > 2.0:
             cip_failures.append(f"{ccy}: mean |fp + Δr| = {mean_dev:.2f}% ann.")
@@ -400,6 +411,8 @@ def main() -> None:
             panel.index = pd.DatetimeIndex(panel.index).to_period("M")
         print_summary(panel)
         sanity_check(panel)
+        print("\n--- Sample data ---")
+        print(panel.head())
         return
 
     spot_df, fwd_df = load_fx_rates()
@@ -409,6 +422,9 @@ def main() -> None:
 
     print_summary(panel)
     sanity_check(panel)
+
+    print("\n--- Sample data ---")
+    print(panel.head())
 
     panel.to_parquet(OUTPUT_PATH)
     print(f"\nSaved to {OUTPUT_PATH}")
