@@ -165,9 +165,10 @@ def load_fx_rates() -> tuple[pd.DataFrame, pd.DataFrame]:
 
     # --- end-of-month aggregation -------------------------------------------
     raw["period"] = raw["exratedate"].dt.to_period("M")
-    # keep the last daily observation within each (code, month)
+    # Drop rows where midrate is NaN so the end-of-month selection always
+    # picks the last trading day with an actual quote.
+    raw = raw.dropna(subset=["midrate"])
     raw_sorted = raw.sort_values("exratedate")
-    # keep the last row per (code, month) by row order, not last non-NaN value
     eom = raw_sorted.drop_duplicates(
         subset=["exrateintcode", "period"], keep="last"
     ).copy()
