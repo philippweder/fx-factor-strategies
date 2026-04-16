@@ -23,6 +23,45 @@ uv sync
 ```
 This automatically uses Python 3.12 and installs everything listed in `pyproject.toml`.
 
+## Data
+
+Run once to download and cache all datasets:
+
+```bash
+uv run load_data.py            # uses cached raw_data.parquet if available
+uv run load_data.py --reload   # force re-download from WRDS & FRED
+```
+
+This requires `WRDS_USERNAME`, `WRDS_PASSWORD` (or `~/.pgpass`), and `FRED_API_KEY` in your `.env` file.
+
+The script produces three files in `data/`:
+
+| File | Description | Period | Rows |
+|------|-------------|--------|------|
+| `raw_data.parquet` | Spot, forward, interest rates | 1990-12 – 2024-12 | 409 |
+| `excess_returns_eval.parquet` | Evaluation sample excess returns | 1995-01 – 2024-12 | 360 |
+| `excess_returns_holdout.parquet` | Holdout sample (strategy init) | 1991-01 – 1994-12 | 48 |
+
+Loading the datasets in your code:
+
+```python
+import pandas as pd
+from pathlib import Path
+
+DATA_DIR = Path("data")
+
+# Evaluation sample (main working dataset)
+eval_df = pd.read_parquet(DATA_DIR / "excess_returns_eval.parquet")
+
+# Holdout sample (for strategy initialisation)
+holdout_df = pd.read_parquet(DATA_DIR / "excess_returns_holdout.parquet")
+
+# Raw panel (spot, forward, rates) if needed
+raw = pd.read_parquet(DATA_DIR / "raw_data.parquet")
+```
+
+Columns in the excess return files: `excess_AUD`, `excess_CAD`, `excess_EUR`, `excess_GBP`, `excess_JPY`, `excess_NZD`. Index is a monthly `PeriodIndex`.
+
 ## Running the code
 
 ```bash
