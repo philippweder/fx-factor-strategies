@@ -272,9 +272,12 @@ def _compute_excess_returns(panel: pd.DataFrame) -> pd.DataFrame:
     """Compute monthly excess returns: X_{t+1}^i = (S_{t+1}/S_t)*(1+r_t^i) - (1+r_t^USD)."""
     excess = pd.DataFrame(index=panel.index)
     for ccy in CURRENCIES:
-        excess[f"excess_{ccy}"] = panel[f"spot_{ccy}"].shift(1) / panel[
-            f"spot_{ccy}"
-        ] * (1 + panel[f"rate_{ccy}"]) - (1 + panel["rate_USD"])
+        excess[f"excess_{ccy}"] = (
+            panel[f"spot_{ccy}"]
+            / panel[f"spot_{ccy}"].shift(1)
+            * (1 + panel[f"rate_{ccy}"].shift(1))
+            - (1 + panel["rate_USD"].shift(1))
+        )
     return excess.dropna()
 
 

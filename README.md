@@ -70,6 +70,25 @@ uv run main.py
 
 `uv run` activates the environment for you — no need to manually activate it. Run this command from the project root whenever you want to execute the script.
 
+`main.py` currently runs the Table 1 summary statistics and part 4 carry analysis. It writes:
+
+| File | Description |
+|------|-------------|
+| `data/currency_summary_statistics.csv` | Table 1 currency excess return summary statistics |
+| `data/carry_returns.parquet` | CS-CARRY and TS-CARRY monthly returns |
+| `data/cs_carry_weights.parquet` | CS-CARRY currency weights used for the plot |
+| `data/carry_performance.csv` | Table 2 columns for CS-CARRY and TS-CARRY |
+| `data/forward_discount_correlations.csv` | Correlations between log forward discounts and rate differentials |
+| `figures/cs_carry_weights.png` | CS-CARRY weights heatmap over time |
+| `figures/cs_carry_weights_stacked_area.png` | CS-CARRY stacked area weights over time |
+
+You can also run each section directly:
+
+```bash
+uv run summary_statistics.py
+uv run carry_strategies.py
+```
+
 ## Adding a new dependency
 
 If you need to install a package (e.g. `pandas`):
