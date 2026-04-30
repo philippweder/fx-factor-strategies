@@ -4,6 +4,8 @@ from summary_statistics import run as run_summary_statistics
 from carry_strategies import run as run_carry_strategies
 from momentum_strategies import run as run_momentum_strategies
 from momentum_regression import run_regression
+from dollar_strategy import run as run_dollar_strategies
+from dollar_regression import run_regression as run_dollar_regression
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -38,27 +40,49 @@ def main() -> None:
     print()
 
     # ---------------------------------------------------------------------
-    # Table 2: Carry + Momentum strategies (Table 2)
+    # Dollar strategies (Part 6a)
     # ---------------------------------------------------------------------
-    table2 = carry_perf.join(mom_perf)
-    table2.columns = ["CS-CARRY", "TS-CARRY", "CS-MOM", "TS-MOM"]
+    dollar_perf = run_dollar_strategies()
+    print("Dollar strategy performance:")
+    print(dollar_perf.round(3).to_string())
+    print()
 
-    print("Table 2: Carry and Momentum strategies")
+    # ---------------------------------------------------------------------
+    # Table 2: Carry + Momentum + Dollar
+    # ---------------------------------------------------------------------
+    table2 = carry_perf.join(mom_perf).join(dollar_perf)
+
+    table2.columns = [
+        "CS-CARRY", "TS-CARRY",
+        "CS-MOM", "TS-MOM",
+        "DOLLAR", "DOLLAR-CARRY"
+    ]
+
+    print("Table 2: Carry, Momentum and Dollar strategies")
     print(table2.round(3).to_string())
     print()
 
-    # Save Table 2 (important for report)
+    # Save Table 2
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     table2.to_csv(DATA_DIR / "table2.csv")
 
     # ---------------------------------------------------------------------
-    # Regression (Part 5b)
+    # Momentum Regression (Part 5b)
     # ---------------------------------------------------------------------
     reg_results, r2 = run_regression()
 
     print("Regression results (TS-CARRY on MOM factors):")
     print(reg_results.round(3).to_string())
     print(f"R^2: {r2:.3f}")
+
+    # ---------------------------------------------------------------------
+    # Dollar Regression (Part 6b)
+    # ---------------------------------------------------------------------
+    reg_results_dollar, r2_dollar = run_dollar_regression()
+
+    print("Regression results (TS-CARRY on MOM + DOLLAR):")
+    print(reg_results_dollar.round(3).to_string())
+    print(f"R^2: {r2_dollar:.3f}")
 
 
 if __name__ == "__main__":
