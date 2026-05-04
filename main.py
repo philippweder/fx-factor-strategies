@@ -6,6 +6,7 @@ from momentum_strategies import run as run_momentum_strategies
 from momentum_regression import run_regression
 from dollar_strategy import run as run_dollar_strategies
 from dollar_regression import run_regression as run_dollar_regression
+from in_sample_portfolio import run as run_portfolio_analysis
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -83,6 +84,14 @@ def main() -> None:
     print("Regression results (TS-CARRY on MOM + DOLLAR):")
     print(reg_results_dollar.round(3).to_string())
     print(f"R^2: {r2_dollar:.3f}")
+
+    # ---------------------------------------------------------------------
+    # Table 3: In-sample portfolios
+    # ---------------------------------------------------------------------
+    port_perf = run_portfolio_analysis()
+    print("Table 3: In-sample portfolio performance")
+    print(port_perf.round(3).to_string())
+    print()
 
 
 if __name__ == "__main__":
