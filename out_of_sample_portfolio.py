@@ -43,6 +43,8 @@ MU_PATH = DATA_DIR / "expanding_means.parquet"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 LAMBDA = 0.97
+MONTHS_PER_YEAR = 12
+TARGET_ANNUAL_VOL = 0.10
 
 
 # ---------------------------------------------------------------------
@@ -257,7 +259,7 @@ def compute_cmve_expanding(eval_returns, mu, sigmas):
     - μ_t from expanding mean
     - Σ_t from EWMA
 
-    Target: 10% annualized volatility
+    Target: 10% annualized conditional volatility
     """
 
     weights = {}
@@ -277,13 +279,13 @@ def compute_cmve_expanding(eval_returns, mu, sigmas):
         # --- raw weights ---
         w_raw = inv_Sigma @ mu_t
 
-        # --- compute volatility ---
+        # --- compute monthly conditional volatility ---
         vol = np.sqrt(w_raw @ Sigma_t @ w_raw)
 
         if vol == 0 or np.isnan(vol):
             w = np.zeros_like(w_raw)
         else:
-            k_t = 0.10 / vol
+            k_t = TARGET_ANNUAL_VOL / (np.sqrt(MONTHS_PER_YEAR) * vol)
             w = k_t * w_raw
 
         weights[t] = w
@@ -315,10 +317,10 @@ def performance_table_oos(returns: pd.DataFrame):
         std = r.std(ddof=1)
 
         stats[col] = [
-            mean * 12 * 100,
+            mean * MONTHS_PER_YEAR * 100,
             mean / (std / np.sqrt(len(r))),
-            std * np.sqrt(12) * 100,
-            mean / std * np.sqrt(12),
+            std * np.sqrt(MONTHS_PER_YEAR) * 100,
+            mean / std * np.sqrt(MONTHS_PER_YEAR),
         ]
 
     return stats
@@ -412,14 +414,22 @@ def run():
     oos_perf.to_csv(DATA_DIR / "oos_performance.csv")
 
     return {
-    "oos_perf": oos_perf,
-    "returns_exp": returns_exp,
-    "returns_fm": returns_fm
-    }       
+        "oos_perf": oos_perf,
+        "fm_summary": summary,
+        "returns_exp": returns_exp,
+        "returns_fm": returns_fm,
+    }
 
 
 def main():
     results = run()
+    fm_summary = results["fm_summary"].rename(index={
+        "Carry (gamma)": "gamma_bar",
+        "Momentum (phi)": "phi_bar",
+    })
+    print("Fama-MacBeth OOS coefficients:")
+    print(fm_summary.round(3).to_string())
+    print()
     print("Out-of-sample performance (Table 4):")
     print(results["oos_perf"].round(3).to_string())
 
