@@ -7,6 +7,7 @@ from momentum_regression import run_regression
 from dollar_strategy import run as run_dollar_strategies
 from dollar_regression import run_regression as run_dollar_regression
 from in_sample_portfolio import run as run_portfolio_analysis
+from out_of_sample_portfolio import run as run_oos
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -93,6 +94,14 @@ def main() -> None:
     print(port_perf.round(3).to_string())
     print()
 
+    # ---------------------------------------------------------------------
+    # Table 4: Out-of-sample portfolios
+    # ---------------------------------------------------------------------
+    results = run_oos()
+    oos_perf = results["oos_perf"]
+    print("Table 4: Out-of-sample performance")
+    print(oos_perf.round(3).to_string())
+    print()
 
 if __name__ == "__main__":
     main()
