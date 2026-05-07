@@ -86,30 +86,24 @@ def currency_portfolios(excess: pd.DataFrame) -> pd.DataFrame:
 
     mv = returns @ w_mv
 
-    out = pd.DataFrame({
-        "EW-CCY": ew,
-        "RP-CCY": rp,
-        "MV-CCY": mv,
-    })
+    out = pd.DataFrame(
+        {
+            "EW-CCY": ew,
+            "RP-CCY": rp,
+            "MV-CCY": mv,
+        }
+    )
 
     return out
 
 
 def factor_portfolios(carry, mom, dollar) -> pd.DataFrame:
 
-    factors = pd.concat([
-        carry,
-        mom,
-        dollar
-    ], axis=1)
+    factors = pd.concat([carry, mom, dollar], axis=1)
 
     # ensure correct order
     factors = factors[
-        [
-            "CS-CARRY", "TS-CARRY",
-            "CS-MOM", "TS-MOM",
-            "DOLLAR", "DOLLAR-CARRY"
-        ]
+        ["CS-CARRY", "TS-CARRY", "CS-MOM", "TS-MOM", "DOLLAR", "DOLLAR-CARRY"]
     ]
 
     # ----- EW -----
@@ -131,11 +125,13 @@ def factor_portfolios(carry, mom, dollar) -> pd.DataFrame:
 
     mv = factors @ w_mv
 
-    out = pd.DataFrame({
-        "EW-FAC": ew,
-        "RP-FAC": rp,
-        "MV-FAC": mv,
-    })
+    out = pd.DataFrame(
+        {
+            "EW-FAC": ew,
+            "RP-FAC": rp,
+            "MV-FAC": mv,
+        }
+    )
 
     return out
 
@@ -173,9 +169,7 @@ def run() -> pd.DataFrame:
     scaled = all_ports.apply(_scale_to_target_vol)
 
     if len(scaled.dropna()) != 360:
-        raise ValueError(
-            f"Expected 360 observations, got {len(scaled.dropna())}"
-        )
+        raise ValueError(f"Expected 360 observations, got {len(scaled.dropna())}")
 
     perf = performance_table(scaled)
 
