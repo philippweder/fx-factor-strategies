@@ -77,8 +77,7 @@ def initialize_covariance(holdout: pd.DataFrame) -> np.ndarray:
     return holdout.cov().values
 
 
-def ewma_covariances(eval_returns: pd.DataFrame,
-                    sigma0: np.ndarray) -> dict:
+def ewma_covariances(eval_returns: pd.DataFrame, sigma0: np.ndarray) -> dict:
     """
     Compute EWMA covariance matrices Σ_t
     """
@@ -86,7 +85,9 @@ def ewma_covariances(eval_returns: pd.DataFrame,
     Sigma_t = sigma0.copy()
 
     for date, row in eval_returns.iterrows():
-        x_t = row.values.reshape(-1, 1)
+        x_t = row.values.reshape(
+            -1, 1
+        )  # NOTE: The first date here is Jan 1995. Is this correct?
 
         Sigma_t = (1 - LAMBDA) * (x_t @ x_t.T) + LAMBDA * Sigma_t
         sigmas[date] = Sigma_t.copy()
@@ -97,8 +98,9 @@ def ewma_covariances(eval_returns: pd.DataFrame,
 # ---------------------------------------------------------------------
 # (b) Expanding mean forecast
 # ---------------------------------------------------------------------
-def expanding_mean_forecast(eval_returns: pd.DataFrame,
-                            holdout_returns: pd.DataFrame) -> pd.DataFrame:
+def expanding_mean_forecast(
+    eval_returns: pd.DataFrame, holdout_returns: pd.DataFrame
+) -> pd.DataFrame:
     """
     μ_t = average of all returns observed up to time t
     """
@@ -108,7 +110,7 @@ def expanding_mean_forecast(eval_returns: pd.DataFrame,
     dates = eval_returns.index
 
     for t in dates:
-        available = full.loc[:t]
+        available = full.loc[:t]  # NOTE: This includes the observation at time t
         mu_t = available.mean()
         mu_list.append(mu_t)
 
@@ -139,6 +141,7 @@ def construct_signals(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     return signals_carry, signals_mom
 
+
 # ---------------------------------------------------------------------
 # Fama-MacBeth mean forecast
 # ---------------------------------------------------------------------
@@ -146,7 +149,7 @@ def fama_macbeth_forecast(
     eval_returns: pd.DataFrame,
     holdout_returns: pd.DataFrame,
     signals_carry: pd.DataFrame,
-    signals_mom: pd.DataFrame
+    signals_mom: pd.DataFrame,
 ) -> pd.DataFrame:
     """
     Compute Fama-MacBeth mean forecast μ_t^{FM}
@@ -170,25 +173,21 @@ def fama_macbeth_forecast(
         # -----------------------------
         # Cross-sectional regression
         # -----------------------------
-        X_tp1 = full_returns.shift(-1).loc[t]   # returns at t+1
+        X_tp1 = full_returns.shift(-1).loc[t]  # returns at t+1
 
         carry_t = full_carry.loc[t]
         mom_t = full_mom.loc[t]
 
-        df = pd.DataFrame({
-            "ret": X_tp1,
-            "carry": carry_t,
-            "mom": mom_t
-        }).dropna()
+        df = pd.DataFrame({"ret": X_tp1, "carry": carry_t, "mom": mom_t}).dropna()
         df = df.astype(float)
 
-        if len(df) < 3:
+        if len(df) < 3:  # NOTE: Why < 3?
             gamma_list.append(np.nan)
             phi_list.append(np.nan)
         else:
             y = df["ret"]
             X = df[["carry", "mom"]]
-            X = sm.add_constant(X)
+            X = sm.add_constant(X)  # FIXME: In equation (6), there is no intercept!
 
             model = sm.OLS(y, X).fit()
 
@@ -202,7 +201,9 @@ def fama_macbeth_forecast(
         phi_bar.append(np.nanmean(phi_list))
 
     gamma_bar = pd.Series(gamma_bar, index=dates)
+    gamma_list = pd.Series(gamma_list, index=dates)
     phi_bar = pd.Series(phi_bar, index=dates)
+    phi_list = pd.Series(phi_list, index=dates)
 
     # -----------------------------
     # Forecast μ_t
@@ -217,8 +218,7 @@ def fama_macbeth_forecast(
 
     mu_fm = mu_fm.apply(pd.to_numeric, errors="coerce")
 
-    return mu_fm, gamma_bar, phi_bar
-
+    return mu_fm, gamma_bar, gamma_list, phi_bar, phi_list
 
 
 # ---------------------------------------------------------------------
@@ -242,10 +242,10 @@ def fama_macbeth_summary(gamma_bar, phi_bar):
     phi_std = phi_series.std(ddof=1)
     phi_t = phi_mean / (phi_std / np.sqrt(T))
 
-    summary = pd.DataFrame({
-        "coef": [gamma_mean, phi_mean],
-        "t-stat": [gamma_t, phi_t]
-    }, index=["Carry (gamma)", "Momentum (phi)"])
+    summary = pd.DataFrame(
+        {"coef": [gamma_mean, phi_mean], "t-stat": [gamma_t, phi_t]},
+        index=["Carry (gamma)", "Momentum (phi)"],
+    )
 
     return summary
 
@@ -282,7 +282,9 @@ def compute_cmve_expanding(eval_returns, mu, sigmas):
         # --- compute monthly conditional volatility ---
         vol = np.sqrt(w_raw @ Sigma_t @ w_raw)
 
-        if vol == 0 or np.isnan(vol):
+        if vol == 0 or np.isnan(
+            vol
+        ):  # NOTE: vol == 0 will never happen. I think np.isclose(vol, 0.0) would be more robust.
             w = np.zeros_like(w_raw)
         else:
             k_t = TARGET_ANNUAL_VOL / (np.sqrt(MONTHS_PER_YEAR) * vol)
@@ -291,7 +293,7 @@ def compute_cmve_expanding(eval_returns, mu, sigmas):
         weights[t] = w
 
         # --- realized return (next month) ---
-        if t in eval_returns.index:
+        if t in eval_returns.index:  # NOTE: Why this check? Isn't it redundant?
             r_t = eval_returns.shift(-1).loc[t].to_numpy(dtype=float)
             ret = w @ r_t
             returns.append(ret)
@@ -326,7 +328,6 @@ def performance_table_oos(returns: pd.DataFrame):
     return stats
 
 
-
 # ---------------------------------------------------------------------
 # Main pipeline
 # ---------------------------------------------------------------------
@@ -357,46 +358,35 @@ def run():
 
     signals_carry, signals_mom = construct_signals(raw)
 
-    mu_fm, gamma_bar, phi_bar = fama_macbeth_forecast(
-    eval_returns,
-    holdout_returns,
-    signals_carry,
-    signals_mom
+    mu_fm, gamma_bar, gamma_list, phi_bar, phi_list = fama_macbeth_forecast(
+        eval_returns, holdout_returns, signals_carry, signals_mom
     )
 
     # ------------------------------
     # (d) Fama-MacBeth coefficients
     # ------------------------------
-    summary = fama_macbeth_summary(gamma_bar, phi_bar)
+    # NOTE: Do we really have to compute the time-series averages of gamma_bar and phi_bar or rather
+    # the one of the underlying estimated coefficients? In the latter case, we would have to return the
+    # gamma_list and phi_list.
+    # summary = fama_macbeth_summary(gamma_bar, phi_bar)
+    summary = fama_macbeth_summary(gamma_list, phi_list)
 
     # ------------------------------
     # (e-i) CMVE portfolio
     # ------------------------------
-    weights_exp, returns_exp = compute_cmve_expanding(
-        eval_returns,
-        mu_df,
-        sigmas
-    )
+    weights_exp, returns_exp = compute_cmve_expanding(eval_returns, mu_df, sigmas)
 
     # ------------------------------
     # (e-ii) CMVE portfolio (Fama-MacBeth)
     # ------------------------------
-    weights_fm, returns_fm = compute_cmve_expanding(
-        eval_returns,
-        mu_fm,
-        sigmas
-    )
-    
+    weights_fm, returns_fm = compute_cmve_expanding(eval_returns, mu_fm, sigmas)
+
     # ------------------------------
     # (f) Performance evaluation
     # ------------------------------
-    oos_returns = pd.concat(
-        [returns_exp, returns_fm],
-        axis=1
-    )
+    oos_returns = pd.concat([returns_exp, returns_fm], axis=1)
     oos_returns.columns = ["CCV-Exp", "CCV-FM"]
     oos_perf = performance_table_oos(oos_returns)
-    
 
     # ------------------------------
     # Save outputs
@@ -423,15 +413,18 @@ def run():
 
 def main():
     results = run()
-    fm_summary = results["fm_summary"].rename(index={
-        "Carry (gamma)": "gamma_bar",
-        "Momentum (phi)": "phi_bar",
-    })
+    fm_summary = results["fm_summary"].rename(
+        index={
+            "Carry (gamma)": "gamma_bar",
+            "Momentum (phi)": "phi_bar",
+        }
+    )
     print("Fama-MacBeth OOS coefficients:")
     print(fm_summary.round(3).to_string())
     print()
     print("Out-of-sample performance (Table 4):")
     print(results["oos_perf"].round(3).to_string())
+
 
 if __name__ == "__main__":
     main()
