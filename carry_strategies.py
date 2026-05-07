@@ -30,7 +30,6 @@ import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
 
-
 DATA_DIR = Path(__file__).parent / "data"
 FIGURES_DIR = Path(__file__).parent / "figures"
 
@@ -58,7 +57,9 @@ def _ensure_period_index(df: pd.DataFrame) -> pd.DataFrame:
 
 def load_inputs() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load raw spot/forward/rate panel and evaluation excess returns."""
-    raw = _ensure_period_index(pd.read_parquet(RAW_DATA_PATH))
+    raw = _ensure_period_index(
+        pd.read_parquet(RAW_DATA_PATH)
+    )  # NOTE: maybe safer to create a dedicated raw eval file?
     excess = _ensure_period_index(pd.read_parquet(EVAL_RETURNS_PATH))
     return raw, excess
 
@@ -94,8 +95,10 @@ def align_formation_signals_to_returns(
     the January 1995 return uses signals observable at the end of December 1994.
     """
     formation_months = returns.index - 1
-    aligned = signal.reindex(formation_months)
-    aligned.index = returns.index
+    aligned = signal.reindex(
+        formation_months
+    )  # trims raw signal data to formation months needed (drop holdout rows)
+    aligned.index = returns.index  # shift formation signal month -> return month
     return aligned
 
 
@@ -240,7 +243,9 @@ def run() -> tuple[pd.DataFrame, pd.DataFrame]:
     carry_returns, cs_weights, _ = construct_carry_returns(raw, excess_returns)
 
     if len(carry_returns.dropna()) != 360:
-        raise ValueError(f"Expected 360 carry returns, got {len(carry_returns.dropna())}")
+        raise ValueError(
+            f"Expected 360 carry returns, got {len(carry_returns.dropna())}"
+        )
 
     perf = performance_table(carry_returns)
     fd_corr = forward_discount_correlations(raw)

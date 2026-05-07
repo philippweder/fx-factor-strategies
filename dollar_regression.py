@@ -6,7 +6,7 @@ Runs Part 6(b): regression of TS-CARRY on MOM + DOLLAR factors.
 
 Regression:
 
-R^{TS-CARRY}_{t+1} = alpha 
+R^{TS-CARRY}_{t+1} = alpha
                    + beta1 * R^{CS-MOM}_{t+1}
                    + beta2 * R^{TS-MOM}_{t+1}
                    + beta3 * R^{DOLLAR}_{t+1}
@@ -45,10 +45,7 @@ def run_regression():
 
     model = sm.OLS(y, X).fit()
 
-    results = pd.DataFrame({
-        "coef": model.params,
-        "t-stat": model.tvalues
-    })
+    results = pd.DataFrame({"coef": model.params, "t-stat": model.tvalues})
 
     r2 = model.rsquared
 
