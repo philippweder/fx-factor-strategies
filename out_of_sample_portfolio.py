@@ -21,6 +21,10 @@ Outputs:
   data/cmve_returns_exp.parquet
   data/cmve_weights_fm.parquet
   data/cmve_returns_fm.parquet
+  data/fm_coefficient_estimates.csv
+  data/fm_coefficient_averages.csv
+  data/fm_coefficients.csv
+  data/oos_performance.csv
 """
 
 from __future__ import annotations
@@ -40,11 +44,14 @@ HOLDOUT_PATH = DATA_DIR / "excess_returns_holdout.parquet"
 
 SIGMA_PATH = DATA_DIR / "ewma_covariances.parquet"
 MU_PATH = DATA_DIR / "expanding_means.parquet"
+FM_COEFFICIENT_ESTIMATES_PATH = DATA_DIR / "fm_coefficient_estimates.csv"
+FM_COEFFICIENT_AVERAGES_PATH = DATA_DIR / "fm_coefficient_averages.csv"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 LAMBDA = 0.97
 MONTHS_PER_YEAR = 12
 TARGET_ANNUAL_VOL = 0.10
+FIRST_MOMENTUM_SIGNAL = pd.Period("1992-01", "M")
 
 
 # ---------------------------------------------------------------------
@@ -79,18 +86,19 @@ def initialize_covariance(holdout: pd.DataFrame) -> np.ndarray:
 
 def ewma_covariances(eval_returns: pd.DataFrame, sigma0: np.ndarray) -> dict:
     """
-    Compute EWMA covariance matrices Σ_t
+    Compute EWMA covariance matrices for each evaluation return month.
+
+    The matrix stored at month t uses returns observed strictly before t. After
+    storing it, we update the recursion with X_t so it is available next month.
     """
     sigmas = {}
     Sigma_t = sigma0.copy()
 
     for date, row in eval_returns.iterrows():
-        x_t = row.values.reshape(
-            -1, 1
-        )  # NOTE: The first date here is Jan 1995. Is this correct?
-
-        Sigma_t = (1 - LAMBDA) * (x_t @ x_t.T) + LAMBDA * Sigma_t
         sigmas[date] = Sigma_t.copy()
+
+        x_t = row.values.reshape(-1, 1)
+        Sigma_t = (1 - LAMBDA) * (x_t @ x_t.T) + LAMBDA * Sigma_t
 
     return sigmas
 
@@ -102,7 +110,7 @@ def expanding_mean_forecast(
     eval_returns: pd.DataFrame, holdout_returns: pd.DataFrame
 ) -> pd.DataFrame:
     """
-    μ_t = average of all returns observed up to time t
+    μ_t = average of all returns observed strictly before return month t
     """
     full = pd.concat([holdout_returns, eval_returns])
 
@@ -110,7 +118,7 @@ def expanding_mean_forecast(
     dates = eval_returns.index
 
     for t in dates:
-        available = full.loc[:t]  # NOTE: This includes the observation at time t
+        available = full.loc[full.index < t]
         mu_t = available.mean()
         mu_list.append(mu_t)
 
@@ -139,98 +147,118 @@ def construct_signals(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         # momentum: 12-month return
         signals_mom[ccy] = raw[f"spot_{ccy}"] / raw[f"spot_{ccy}"].shift(12) - 1
 
+    signals_mom.loc[signals_mom.index < FIRST_MOMENTUM_SIGNAL] = np.nan
+
     return signals_carry, signals_mom
 
 
 # ---------------------------------------------------------------------
 # Fama-MacBeth mean forecast
 # ---------------------------------------------------------------------
+def estimate_fama_macbeth_coefficients(
+    full_returns: pd.DataFrame,
+    signals_carry: pd.DataFrame,
+    signals_mom: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    Estimate X_t on signals observed at t-1 for every available return month.
+
+    Coefficients are indexed by the return month when they become observable.
+    Months without an assignment-valid 12-month momentum signal are skipped.
+    The regression follows equation (6), without an intercept.
+    """
+    estimates = []
+
+    for return_month, returns_t in full_returns.iterrows():
+        signal_month = return_month - 1
+        if (
+            signal_month not in signals_carry.index
+            or signal_month not in signals_mom.index
+        ):
+            continue
+        if signal_month < FIRST_MOMENTUM_SIGNAL:
+            continue
+
+        df = pd.DataFrame(
+            {
+                "ret": returns_t,
+                "carry": signals_carry.loc[signal_month],
+                "mom": signals_mom.loc[signal_month],
+            }
+        ).dropna()
+        df = df.astype(float)
+
+        if len(df) < 2:
+            continue
+
+        model = sm.OLS(df["ret"], df[["carry", "mom"]]).fit()
+        estimates.append(
+            {
+                "date": return_month,
+                "signal_month": signal_month,
+                "gamma": model.params["carry"],
+                "phi": model.params["mom"],
+            }
+        )
+
+    return pd.DataFrame(estimates).set_index("date").sort_index()
+
+
 def fama_macbeth_forecast(
     eval_returns: pd.DataFrame,
     holdout_returns: pd.DataFrame,
     signals_carry: pd.DataFrame,
     signals_mom: pd.DataFrame,
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, pd.Series, pd.Series, pd.DataFrame]:
     """
-    Compute Fama-MacBeth mean forecast μ_t^{FM}
+    Compute Fama-MacBeth mean forecast μ_t^{FM}.
+
+    For return month t, the expanding coefficient averages use only
+    coefficient estimates with dates strictly before t.
     """
 
-    # full sample for estimation (holdout + eval)
     full_returns = pd.concat([holdout_returns, eval_returns])
-    full_carry = signals_carry.loc[full_returns.index]
-    full_mom = signals_mom.loc[full_returns.index]
-
-    gamma_list = []
-    phi_list = []
-
-    gamma_bar = []
-    phi_bar = []
+    coefficient_estimates = estimate_fama_macbeth_coefficients(
+        full_returns, signals_carry, signals_mom
+    )
 
     dates = eval_returns.index
-
-    for t in dates:
-
-        # -----------------------------
-        # Cross-sectional regression
-        # -----------------------------
-        X_tp1 = full_returns.shift(-1).loc[t]  # returns at t+1
-
-        carry_t = full_carry.loc[t]
-        mom_t = full_mom.loc[t]
-
-        df = pd.DataFrame({"ret": X_tp1, "carry": carry_t, "mom": mom_t}).dropna()
-        df = df.astype(float)
-
-        if len(df) < 3:  # NOTE: Why < 3?
-            gamma_list.append(np.nan)
-            phi_list.append(np.nan)
-        else:
-            y = df["ret"]
-            X = df[["carry", "mom"]]
-            X = sm.add_constant(X)  # FIXME: In equation (6), there is no intercept!
-
-            model = sm.OLS(y, X).fit()
-
-            gamma_t = model.params["carry"]
-            phi_t = model.params["mom"]
-
-            gamma_list.append(gamma_t)
-            phi_list.append(phi_t)
-
-        gamma_bar.append(np.nanmean(gamma_list))
-        phi_bar.append(np.nanmean(phi_list))
-
-    gamma_bar = pd.Series(gamma_bar, index=dates)
-    gamma_list = pd.Series(gamma_list, index=dates)
-    phi_bar = pd.Series(phi_bar, index=dates)
-    phi_list = pd.Series(phi_list, index=dates)
-
-    # -----------------------------
-    # Forecast μ_t
-    # -----------------------------
+    gamma_bar = pd.Series(index=dates, dtype=float)
+    phi_bar = pd.Series(index=dates, dtype=float)
     mu_fm = pd.DataFrame(index=dates, columns=CURRENCIES, dtype=float)
 
     for t in dates:
+        available = coefficient_estimates.loc[coefficient_estimates.index < t]
+        gamma_bar.loc[t] = available["gamma"].mean()
+        phi_bar.loc[t] = available["phi"].mean()
+
+        signal_month = t - 1
         mu_fm.loc[t] = (
-            gamma_bar.loc[t] * signals_carry.loc[t]
-            + phi_bar.loc[t] * signals_mom.loc[t]
+            gamma_bar.loc[t] * signals_carry.loc[signal_month]
+            + phi_bar.loc[t] * signals_mom.loc[signal_month]
         )
 
     mu_fm = mu_fm.apply(pd.to_numeric, errors="coerce")
 
-    return mu_fm, gamma_bar, gamma_list, phi_bar, phi_list
+    return mu_fm, gamma_bar, phi_bar, coefficient_estimates
 
 
 # ---------------------------------------------------------------------
 # (d) Fama-MacBeth coefficients.
 # ---------------------------------------------------------------------
-def fama_macbeth_summary(gamma_bar, phi_bar):
+def fama_macbeth_summary(coefficient_estimates: pd.DataFrame, end_date: pd.Period):
     """
-    Compute time-series averages and t-stats
+    Compute Fama-MacBeth coefficient averages and t-stats.
+
+    The sample matches the OOS information set: only coefficient estimates dated
+    strictly before end_date are included.
     """
 
-    gamma_series = gamma_bar.dropna()
-    phi_series = phi_bar.dropna()
+    coefficients = coefficient_estimates.loc[
+        coefficient_estimates.index < end_date
+    ]
+    gamma_series = coefficients["gamma"]
+    phi_series = coefficients["phi"]
 
     T = len(gamma_series)
 
@@ -253,7 +281,7 @@ def fama_macbeth_summary(gamma_bar, phi_bar):
 # ---------------------------------------------------------------------
 # (e) CMVE portfolio (Expanding mean + EWMA covariance)
 # ---------------------------------------------------------------------
-def compute_cmve_expanding(eval_returns, mu, sigmas):
+def compute_cmve_expanding(eval_returns, mu, sigmas, name: str):
     """
     Compute CMVE portfolio with:
     - μ_t from expanding mean
@@ -292,16 +320,15 @@ def compute_cmve_expanding(eval_returns, mu, sigmas):
 
         weights[t] = w
 
-        # --- realized return (next month) ---
-        if t in eval_returns.index:  # NOTE: Why this check? Isn't it redundant?
-            r_t = eval_returns.shift(-1).loc[t].to_numpy(dtype=float)
-            ret = w @ r_t
-            returns.append(ret)
+        # --- realized return during month t ---
+        r_t = eval_returns.loc[t].to_numpy(dtype=float)
+        ret = w @ r_t
+        returns.append(ret)
 
     weights = pd.DataFrame(weights).T
     weights.columns = CURRENCIES
 
-    returns_series = pd.Series(returns, index=eval_returns.index, name="CCV-Exp")
+    returns_series = pd.Series(returns, index=eval_returns.index, name=name)
 
     return weights, returns_series
 
@@ -358,28 +385,28 @@ def run():
 
     signals_carry, signals_mom = construct_signals(raw)
 
-    mu_fm, gamma_bar, gamma_list, phi_bar, phi_list = fama_macbeth_forecast(
+    mu_fm, gamma_bar, phi_bar, coefficient_estimates = fama_macbeth_forecast(
         eval_returns, holdout_returns, signals_carry, signals_mom
     )
 
     # ------------------------------
     # (d) Fama-MacBeth coefficients
     # ------------------------------
-    # NOTE: Do we really have to compute the time-series averages of gamma_bar and phi_bar or rather
-    # the one of the underlying estimated coefficients? In the latter case, we would have to return the
-    # gamma_list and phi_list.
-    # summary = fama_macbeth_summary(gamma_bar, phi_bar)
-    summary = fama_macbeth_summary(gamma_list, phi_list)
+    summary = fama_macbeth_summary(coefficient_estimates, eval_returns.index[-1])
 
     # ------------------------------
     # (e-i) CMVE portfolio
     # ------------------------------
-    weights_exp, returns_exp = compute_cmve_expanding(eval_returns, mu_df, sigmas)
+    weights_exp, returns_exp = compute_cmve_expanding(
+        eval_returns, mu_df, sigmas, "CCV-Exp"
+    )
 
     # ------------------------------
     # (e-ii) CMVE portfolio (Fama-MacBeth)
     # ------------------------------
-    weights_fm, returns_fm = compute_cmve_expanding(eval_returns, mu_fm, sigmas)
+    weights_fm, returns_fm = compute_cmve_expanding(
+        eval_returns, mu_fm, sigmas, "CCV-FM"
+    )
 
     # ------------------------------
     # (f) Performance evaluation
@@ -396,6 +423,10 @@ def run():
     sigma_df.to_parquet(SIGMA_PATH)
     mu_df.to_parquet(MU_PATH)
     mu_fm.to_parquet(DATA_DIR / "fm_means.parquet")
+    coefficient_estimates.to_csv(FM_COEFFICIENT_ESTIMATES_PATH)
+    pd.DataFrame({"gamma_bar": gamma_bar, "phi_bar": phi_bar}).to_csv(
+        FM_COEFFICIENT_AVERAGES_PATH
+    )
     summary.to_csv(DATA_DIR / "fm_coefficients.csv")
     weights_exp.to_parquet(DATA_DIR / "cmve_weights_exp.parquet")
     returns_exp.to_frame().to_parquet(DATA_DIR / "cmve_returns_exp.parquet")
