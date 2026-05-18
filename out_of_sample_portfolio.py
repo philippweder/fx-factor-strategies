@@ -356,6 +356,51 @@ def performance_table_oos(returns: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------
+# Sanity checks
+# ---------------------------------------------------------------------
+def _validate_row_counts(
+    returns_exp: pd.Series,
+    returns_fm: pd.Series,
+    coefficient_estimates: pd.DataFrame,
+    eval_returns: pd.DataFrame,
+) -> None:
+    """
+    Verify the OOS pipeline produced the expected number of observations.
+
+    - CCV-Exp / CCV-FM should each have one valid return per evaluation month.
+    - Coefficient estimates should span every month from `FIRST_MOMENTUM_SIGNAL + 1`
+      (the first return month with a valid lagged momentum signal) through the
+      last evaluation return month, inclusive.
+    """
+    n_eval = len(eval_returns)
+    n_exp = int(returns_exp.notna().sum())
+    n_fm = int(returns_fm.notna().sum())
+
+    if n_exp != n_eval:
+        raise ValueError(
+            f"CCV-Exp: expected {n_eval} valid returns, got {n_exp}"
+        )
+    if n_fm != n_eval:
+        raise ValueError(f"CCV-FM: expected {n_eval} valid returns, got {n_fm}")
+
+    first_return = FIRST_MOMENTUM_SIGNAL + 1
+    last_return = eval_returns.index[-1]
+    expected_n_coef = (last_return - first_return).n + 1
+    n_coef = len(coefficient_estimates)
+
+    if n_coef != expected_n_coef:
+        raise ValueError(
+            f"FM coefficients: expected {expected_n_coef} estimates "
+            f"({first_return} → {last_return} inclusive), got {n_coef}"
+        )
+
+    print(
+        f"[OOS sanity] CCV-Exp={n_exp}, CCV-FM={n_fm}, "
+        f"FM coefficients={n_coef} (expected {expected_n_coef}) — OK"
+    )
+
+
+# ---------------------------------------------------------------------
 # Main pipeline
 # ---------------------------------------------------------------------
 def run():
@@ -407,6 +452,11 @@ def run():
     weights_fm, returns_fm = compute_cmve_expanding(
         eval_returns, mu_fm, sigmas, "CCV-FM"
     )
+
+    # ------------------------------
+    # Sanity checks on row counts
+    # ------------------------------
+    _validate_row_counts(returns_exp, returns_fm, coefficient_estimates, eval_returns)
 
     # ------------------------------
     # (f) Performance evaluation
