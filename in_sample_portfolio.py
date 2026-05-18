@@ -82,7 +82,9 @@ def currency_portfolios(excess: pd.DataFrame) -> pd.DataFrame:
 
     w_mv = np.linalg.solve(cov, mu)
     w_mv = pd.Series(w_mv, index=returns.columns)
-    w_mv = w_mv / w_mv.sum()
+    w_mv = (
+        w_mv / np.abs(w_mv).sum()
+    )  # NOTE: we must normalize with absolute values to avoid sign-flipping
 
     mv = returns @ w_mv
 
@@ -121,7 +123,9 @@ def factor_portfolios(carry, mom, dollar) -> pd.DataFrame:
 
     w_mv = np.linalg.solve(cov, mu)
     w_mv = pd.Series(w_mv, index=factors.columns)
-    w_mv = w_mv / w_mv.sum()
+    w_mv = (
+        w_mv / np.abs(w_mv).sum()
+    )  # NOTE: we must normalize by absolute values to avoid sign-flipping
 
     mv = factors @ w_mv
 
