@@ -55,9 +55,12 @@ def main() -> None:
     table2 = carry_perf.join(mom_perf).join(dollar_perf)
 
     table2.columns = [
-        "CS-CARRY", "TS-CARRY",
-        "CS-MOM", "TS-MOM",
-        "DOLLAR", "DOLLAR-CARRY"
+        "CS-CARRY",
+        "TS-CARRY",
+        "CS-MOM",
+        "TS-MOM",
+        "DOLLAR",
+        "DOLLAR-CARRY",
     ]
 
     print("Table 2: Carry, Momentum and Dollar strategies")
@@ -102,6 +105,7 @@ def main() -> None:
     print("Table 4: Out-of-sample performance")
     print(oos_perf.round(3).to_string())
     print()
+
 
 if __name__ == "__main__":
     main()
