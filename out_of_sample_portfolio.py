@@ -246,16 +246,19 @@ def fama_macbeth_forecast(
 # ---------------------------------------------------------------------
 # (d) Fama-MacBeth coefficients.
 # ---------------------------------------------------------------------
-def fama_macbeth_summary(coefficient_estimates: pd.DataFrame, end_date: pd.Period):
+def fama_macbeth_summary(
+    coefficient_estimates: pd.DataFrame, start_date: pd.Period, end_date: pd.Period
+):
     """
     Compute Fama-MacBeth coefficient averages and t-stats.
 
-    The sample matches the OOS information set: only coefficient estimates dated
-    strictly before end_date are included.
+    The sample matches the OOS information set: only coefficient estimates within
+    the eval set (start - end date) are included
     """
 
     coefficients = coefficient_estimates.loc[
-        coefficient_estimates.index < end_date
+        (coefficient_estimates.index >= start_date)
+        & (coefficient_estimates.index <= end_date)
     ]
     gamma_series = coefficients["gamma"]
     phi_series = coefficients["phi"]
@@ -310,9 +313,7 @@ def compute_cmve_expanding(eval_returns, mu, sigmas, name: str):
         # --- compute monthly conditional volatility ---
         vol = np.sqrt(w_raw @ Sigma_t @ w_raw)
 
-        if vol == 0 or np.isnan(
-            vol
-        ):  # NOTE: vol == 0 will never happen. I think np.isclose(vol, 0.0) would be more robust.
+        if np.isclose(vol, 0.0) or np.isnan(vol):
             w = np.zeros_like(w_raw)
         else:
             k_t = TARGET_ANNUAL_VOL / (np.sqrt(MONTHS_PER_YEAR) * vol)
@@ -377,9 +378,7 @@ def _validate_row_counts(
     n_fm = int(returns_fm.notna().sum())
 
     if n_exp != n_eval:
-        raise ValueError(
-            f"CCV-Exp: expected {n_eval} valid returns, got {n_exp}"
-        )
+        raise ValueError(f"CCV-Exp: expected {n_eval} valid returns, got {n_exp}")
     if n_fm != n_eval:
         raise ValueError(f"CCV-FM: expected {n_eval} valid returns, got {n_fm}")
 
@@ -437,7 +436,9 @@ def run():
     # ------------------------------
     # (d) Fama-MacBeth coefficients
     # ------------------------------
-    summary = fama_macbeth_summary(coefficient_estimates, eval_returns.index[-1])
+    summary = fama_macbeth_summary(
+        coefficient_estimates, eval_returns.index[0], eval_returns.index[-1]
+    )
 
     # ------------------------------
     # (e-i) CMVE portfolio
