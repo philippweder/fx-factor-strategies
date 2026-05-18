@@ -12,8 +12,8 @@ Outputs:
   data/cs_carry_weights.parquet
   data/carry_performance.csv
   data/forward_discount_correlations.csv
-  figures/cs_carry_weights.png
-  figures/cs_carry_weights_stacked_area.png
+  figures/cs_carry_weights.pdf
+  figures/cs_carry_weights_stacked_area.pdf
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ Path(os.environ["MPLCONFIGDIR"]).mkdir(parents=True, exist_ok=True)
 
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+import matplotlib as mpl
 import numpy as np
 import pandas as pd
 
@@ -40,11 +41,31 @@ CARRY_RETURNS_PATH = DATA_DIR / "carry_returns.parquet"
 CS_CARRY_WEIGHTS_PATH = DATA_DIR / "cs_carry_weights.parquet"
 CARRY_PERFORMANCE_PATH = DATA_DIR / "carry_performance.csv"
 FORWARD_DISCOUNT_CORR_PATH = DATA_DIR / "forward_discount_correlations.csv"
-CS_CARRY_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights.png"
-CS_CARRY_STACKED_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights_stacked_area.png"
+CS_CARRY_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights.pdf"
+CS_CARRY_STACKED_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights_stacked_area.pdf"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 MONTHS_PER_YEAR = 12
+
+
+FULL_WIDTH_SIZE = (6.5243752778, 3)
+
+
+def _set_plot_style() -> None:
+    mpl.rcParams["text.usetex"] = True
+    mpl.rcParams["font.family"] = "serif"
+    mpl.rcParams["text.latex.preamble"] = "\n".join(
+        [
+            r"\usepackage{amsmath}",
+            r"\usepackage{amsfonts}",
+            r"\usepackage{amssymb}",
+        ]
+    )
+    mpl.rcParams["xtick.labelsize"] = 12
+    mpl.rcParams["ytick.labelsize"] = 12
+    mpl.rcParams["axes.labelsize"] = 12
+    mpl.rcParams["axes.labelpad"] = 8
+    mpl.rcParams["legend.fontsize"] = 12
 
 
 def _ensure_period_index(df: pd.DataFrame) -> pd.DataFrame:
@@ -153,12 +174,14 @@ def forward_discount_correlations(raw: pd.DataFrame) -> pd.DataFrame:
 
 def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
     """Save a heatmap of CS-CARRY weights over time."""
+    _set_plot_style()
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
     plot_data = weights[CURRENCIES].T
     max_abs_weight = plot_data.abs().max().max()
 
-    fig, ax = plt.subplots(figsize=(12, 4.8))
+    fig = plt.figure(figsize=FULL_WIDTH_SIZE, layout="constrained")
+    ax = fig.subplots(1, 1, squeeze=True)
     image = ax.imshow(
         plot_data,
         aspect="auto",
@@ -175,14 +198,13 @@ def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
     ax.set_xticklabels(tick_labels)
     ax.set_yticks(np.arange(len(CURRENCIES)))
     ax.set_yticklabels(CURRENCIES)
-    ax.set_title("CS-CARRY Portfolio Weights")
+    # ax.set_title("CS-CARRY Portfolio Weights")
     ax.set_xlabel("Month")
     ax.set_ylabel("Currency")
 
-    colorbar = fig.colorbar(image, ax=ax, pad=0.02)
+    colorbar = fig.colorbar(image, ax=ax, pad=0.025)
     colorbar.set_label("Portfolio weight")
 
-    plt.tight_layout()
     fig.savefig(CS_CARRY_WEIGHTS_FIG_PATH, dpi=220)
     plt.close(fig)
 
@@ -190,6 +212,7 @@ def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
 def plot_cs_carry_weights_stacked_area(weights: pd.DataFrame) -> None:
     """Save a stacked area chart of long and short CS-CARRY weights."""
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    _set_plot_style()
 
     plot_data = weights[CURRENCIES]
     long_weights = plot_data.clip(lower=0)
@@ -197,7 +220,7 @@ def plot_cs_carry_weights_stacked_area(weights: pd.DataFrame) -> None:
     dates = plot_data.index.to_timestamp()
     colors = list(plt.get_cmap("tab10").colors[: len(CURRENCIES)])
 
-    fig, ax = plt.subplots(figsize=(12, 5.2))
+    fig, ax = plt.subplots(figsize=FULL_WIDTH_SIZE)
     ax.stackplot(
         dates,
         [long_weights[ccy] for ccy in CURRENCIES],
@@ -217,7 +240,7 @@ def plot_cs_carry_weights_stacked_area(weights: pd.DataFrame) -> None:
     )
 
     ax.axhline(0, color="black", linewidth=0.8)
-    ax.set_title("CS-CARRY Stacked Portfolio Weights")
+    # ax.set_title("CS-CARRY Stacked Portfolio Weights")
     ax.set_xlabel("Month")
     ax.set_ylabel("Portfolio weight")
     ax.set_ylim(-1.05, 1.05)

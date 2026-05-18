@@ -1,6 +1,7 @@
 # Data
 *.parquet
 *.png
+*.pdf
 data/*.csv
 
 # Byte-compiled / optimized / DLL files
