@@ -52,6 +52,7 @@ LAMBDA = 0.97
 MONTHS_PER_YEAR = 12
 TARGET_ANNUAL_VOL = 0.10
 FIRST_MOMENTUM_SIGNAL = pd.Period("1992-01", "M")
+EXPECTED_EVAL_LENGTH = 360
 
 
 # ---------------------------------------------------------------------
@@ -252,8 +253,12 @@ def fama_macbeth_summary(
     """
     Compute Fama-MacBeth coefficient averages and t-stats.
 
-    The sample matches the OOS information set: only coefficient estimates within
-    the eval set (start - end date) are included
+    Restricts the per-period estimates to those whose dependent variable
+    X_t falls inside the evaluation sample [start_date, end_date]
+    (spec §8(d): "over the evaluation sample (January 1995–December 2024)").
+    The reported t-statistic is the standard Fama-MacBeth statistic
+    gamma_mean / (gamma_std / sqrt(T)), treating the cross-sectional
+    estimates as iid across months.
     """
 
     coefficients = coefficient_estimates.loc[
@@ -264,6 +269,14 @@ def fama_macbeth_summary(
     phi_series = coefficients["phi"]
 
     T = len(gamma_series)
+    if T == EXPECTED_EVAL_LENGTH:
+        print(
+            f"[OOS sanity] length of gamma series {T = } (expected {EXPECTED_EVAL_LENGTH}) - OK"
+        )
+    else:
+        print(
+            f"[OOS sanity] warning: expected {EXPECTED_EVAL_LENGTH} gamma observations, got {T}."
+        )
 
     gamma_mean = gamma_series.mean()
     gamma_std = gamma_series.std(ddof=1)
