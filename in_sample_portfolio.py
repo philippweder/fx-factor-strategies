@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from plot_style import FULL_WIDTH_TALL, HALF_WIDTH, save_pdf, setup_style
+from plot_style import FULL_WIDTH, save_pdf, setup_style
 
 DATA_DIR = Path(__file__).parent / "data"
 FIGURES_DIR = Path(__file__).parent / "figures"
@@ -37,7 +37,14 @@ DOLLAR_RETURNS_PATH = DATA_DIR / "dollar_returns.parquet"
 PORT_RETURNS_PATH = DATA_DIR / "portfolio_returns.parquet"
 PORT_PERF_PATH = DATA_DIR / "portfolio_performance.csv"
 DOLLAR_DIAG_PATH = DATA_DIR / "dollar_factor_diagnostics.csv"
-CCY_CORR_FIG_PATH = FIGURES_DIR / "currency_corr_heatmap"
+CCY_CORR_HEAT_PATH = FIGURES_DIR / "currency_corr_heatmap"
+CCY_CORR_SCREE_PATH = FIGURES_DIR / "currency_corr_scree"
+CCY_CORR_PC1_PATH = FIGURES_DIR / "currency_corr_pc1"
+
+# 1/3 of LaTeX linewidth (6.52 in) minus a small buffer so three panels fit
+# side-by-side with \hfill spacing.
+_PANEL_WIDTH = FULL_WIDTH[0] / 3 - 0.10   # ≈ 2.07 in
+_PANEL_SIZE = (_PANEL_WIDTH, 2.5)
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 MONTHS_PER_YEAR = 12
@@ -209,15 +216,29 @@ def compute_rp_dollar_correlation(
     return rp.loc[common_idx].corr(dollar.loc[common_idx, "DOLLAR"])
 
 
+def compute_mv_cs_carry_correlation(
+    excess: pd.DataFrame, carry: pd.DataFrame
+) -> float:
+    """
+    Correlation between MV-CCY and the CS-CARRY factor.
+
+    MV-CCY tilts the currency basket in proportion to Sigma^{-1} mu. If the
+    cross-section's expected returns are mostly explained by interest-rate
+    differentials, MV-CCY's tilt aligns with the cross-sectional carry rule
+    (long high-yield, short low-yield). A high correlation therefore says
+    "the in-sample mean-variance bet on G10 currencies is essentially the
+    carry trade in disguise."
+    """
+    mv = currency_portfolios(excess)["MV-CCY"]
+    common_idx = mv.index.intersection(carry.index)
+    return mv.loc[common_idx].corr(carry.loc[common_idx, "CS-CARRY"])
+
+
 def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
     """
-    Plot 4 (Section 7(c)): correlation heatmap of currency excess returns,
-    alongside a scree plot and a PC1-loadings bar chart.
-
-    The dominance of the first eigenvalue (scree) plus the roughly equal
-    positive loadings on AUD/CAD/EUR/GBP/NZD with a noticeably smaller JPY
-    loading (PC1 bar) is the direct visual evidence of the single-factor
-    (dollar) structure that explains the RP-vs-MV Sharpe gap.
+    Plot 4 (Section 7(c)): three separate figures — correlation heatmap,
+    eigenvalue scree, and PC1-loadings bar chart — each sized at 1/3 of the
+    LaTeX linewidth so they can be included side-by-side with \\hfill.
 
     Returns the PC1 loadings so the caller can include them in the printed
     diagnostics table.
@@ -226,22 +247,16 @@ def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
     corr = returns.corr()
     pc1, eigvals_share = compute_pc1_loadings(excess)
 
-    fig, (ax_heat, ax_scree, ax_pc1) = plt.subplots(
-        1,
-        3,
-        figsize=(FULL_WIDTH_TALL[0] + 1.5, HALF_WIDTH[1] + 0.5),
-        width_ratios=[1.3, 1.0, 1.0],
-    )
-
-    # Heatmap
+    # --- Figure 1: correlation heatmap ---
+    fig_heat, ax_heat = plt.subplots(figsize=_PANEL_SIZE)
     im = ax_heat.imshow(
         corr.values, cmap="RdBu_r", vmin=-1.0, vmax=1.0, interpolation="nearest"
     )
     ax_heat.set_xticks(range(len(CURRENCIES)))
     ax_heat.set_yticks(range(len(CURRENCIES)))
-    ax_heat.set_xticklabels(CURRENCIES)
+    ax_heat.set_xticklabels(CURRENCIES, rotation=45, ha="right")
     ax_heat.set_yticklabels(CURRENCIES)
-    ax_heat.set_title("Correlation of currency excess returns")
+    ax_heat.set_title("Correlation heatmap")
     ax_heat.grid(False)
     for i in range(len(CURRENCIES)):
         for j in range(len(CURRENCIES)):
@@ -253,11 +268,14 @@ def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
                 ha="center",
                 va="center",
                 color=text_color,
-                fontsize=8,
+                fontsize=7,
             )
-    fig.colorbar(im, ax=ax_heat, fraction=0.046, pad=0.04)
+    fig_heat.colorbar(im, ax=ax_heat, fraction=0.046, pad=0.04)
+    fig_heat.tight_layout()
+    save_pdf(fig_heat, CCY_CORR_HEAT_PATH)
 
-    # Scree
+    # --- Figure 2: eigenvalue scree ---
+    fig_scree, ax_scree = plt.subplots(figsize=_PANEL_SIZE)
     idx = np.arange(1, len(eigvals_share) + 1)
     ax_scree.bar(idx, eigvals_share, color="#1f77b4", alpha=0.85, edgecolor="black")
     ax_scree.set_xticks(idx)
@@ -266,37 +284,40 @@ def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
     ax_scree.set_title("Eigenvalue scree")
     ax_scree.set_ylim(0, 1.0)
     for k, v in zip(idx, eigvals_share):
-        # Use \% — bare "%" is a LaTeX comment character.
         ax_scree.text(
             k, v + 0.02, rf"{v * 100:.0f}\%", ha="center", va="bottom", fontsize=8
         )
+    fig_scree.tight_layout()
+    save_pdf(fig_scree, CCY_CORR_SCREE_PATH)
 
-    # PC1 loadings
+    # --- Figure 3: PC1 loadings ---
+    fig_pc1, ax_pc1 = plt.subplots(figsize=_PANEL_SIZE)
     colors_pc1 = ["#1f77b4" if c != "JPY" else "#d62728" for c in CURRENCIES]
-    ax_pc1.bar(
-        CURRENCIES, pc1.values, color=colors_pc1, alpha=0.85, edgecolor="black"
-    )
+    ax_pc1.bar(CURRENCIES, pc1.values, color=colors_pc1, alpha=0.85, edgecolor="black")
     ax_pc1.axhline(0, color="black", linewidth=0.6)
     ax_pc1.set_xlabel("Currency")
     ax_pc1.set_ylabel("PC1 loading")
     ax_pc1.set_title("PC1 loadings (dollar factor)")
+    ax_pc1.set_xticklabels(CURRENCIES, rotation=45, ha="right")
     ymax = max(0.6, pc1.values.max() + 0.1)
     ax_pc1.set_ylim(min(-0.1, pc1.values.min() - 0.05), ymax)
     for c, v in zip(CURRENCIES, pc1.values):
         ax_pc1.text(c, v + 0.02, f"{v:.2f}", ha="center", va="bottom", fontsize=8)
-
-    fig.tight_layout()
-    save_pdf(fig, CCY_CORR_FIG_PATH)
+    fig_pc1.tight_layout()
+    save_pdf(fig_pc1, CCY_CORR_PC1_PATH)
 
     return pc1
 
 
 def print_dollar_diagnostics(
-    pc1: pd.Series, eigvals_share: np.ndarray, rp_dollar_corr: float
+    pc1: pd.Series,
+    eigvals_share: np.ndarray,
+    rp_dollar_corr: float,
+    mv_cs_carry_corr: float,
 ) -> pd.DataFrame:
     """
-    Print PC1 loadings and the RP-DOLLAR correlation in a structured block,
-    and return them as a DataFrame for downstream saving.
+    Print PC1 loadings and the two headline portfolio correlations in a
+    structured block, and return everything as a DataFrame for saving.
     """
     width = 64
     border = "=" * width
@@ -304,8 +325,10 @@ def print_dollar_diagnostics(
     print("In-sample dollar-factor diagnostics (Section 7(c))".center(width))
     print(border)
 
-    print("\nPC1 loadings on currency excess returns:")
-    loadings_df = pc1.round(3).to_frame()
+    print("\nFirst principal vector (PC1 loadings on currency excess returns):")
+    vec_str = "  [" + ",  ".join(f"{c}: {v:+.4f}" for c, v in pc1.items()) + "]"
+    print(vec_str)
+    loadings_df = pc1.round(4).to_frame("PC1 loading")
     loadings_df.index.name = "Currency"
     print(loadings_df.to_string())
     print(f"\nPC1 variance share: {eigvals_share[0]:.1%}")
@@ -314,12 +337,15 @@ def print_dollar_diagnostics(
         f"{(eigvals_share[0] + eigvals_share[1]):.1%})"
     )
 
-    print(f"\ncorr(RP-CCY, DOLLAR) = {rp_dollar_corr:.4f}")
+    print("\nHeadline portfolio correlations:")
+    print(f"  corr(RP-CCY, DOLLAR)    = {rp_dollar_corr:+.4f}")
+    print(f"  corr(MV-CCY, CS-CARRY)  = {mv_cs_carry_corr:+.4f}")
     print(border)
 
     diag = pc1.to_frame("pc1_loading")
     diag.loc["__pc1_variance_share__"] = eigvals_share[0]
     diag.loc["__corr_rp_ccy_dollar__"] = rp_dollar_corr
+    diag.loc["__corr_mv_ccy_cs_carry__"] = mv_cs_carry_corr
     return diag
 
 
@@ -347,8 +373,11 @@ def run() -> pd.DataFrame:
     pc1 = plot_currency_correlation_heatmap(excess)
     _, eigvals_share = compute_pc1_loadings(excess)
     rp_dollar_corr = compute_rp_dollar_correlation(excess, dollar)
+    mv_cs_carry_corr = compute_mv_cs_carry_correlation(excess, carry)
 
-    diag = print_dollar_diagnostics(pc1, eigvals_share, rp_dollar_corr)
+    diag = print_dollar_diagnostics(
+        pc1, eigvals_share, rp_dollar_corr, mv_cs_carry_corr
+    )
     diag.to_csv(DOLLAR_DIAG_PATH)
 
     return perf
