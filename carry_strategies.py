@@ -207,10 +207,17 @@ def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
     the six tilt magnitudes are visually distinct in the report.
     """
     plot_data = weights[CURRENCIES].T
-    max_abs_weight = plot_data.abs().max().max()
     n = len(CURRENCIES)
+    levels = np.unique(plot_data.values.round(10))  # the n attainable weight values
+    half_gap = np.diff(levels).min() / 2
+    boundaries = np.concatenate(
+        [
+            [levels[0] - half_gap],
+            (levels[:-1] + levels[1:]) / 2,
+            [levels[-1] + half_gap],
+        ]
+    )
     cmap = plt.get_cmap("RdBu", n)
-    boundaries = np.linspace(-max_abs_weight, max_abs_weight, n + 1)
     norm = mpl.colors.BoundaryNorm(boundaries, n)
 
     fig = plt.figure(figsize=FULL_WIDTH, layout="constrained")
@@ -234,9 +241,8 @@ def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
     ax.set_ylabel("Currency")
     ax.grid(False)
 
-    cbar_ticks = (boundaries[:-1] + boundaries[1:]) / 2
     colorbar = fig.colorbar(image, ax=ax, pad=0.025)
-    colorbar.set_ticks(cbar_ticks)
+    colorbar.set_ticks(levels)
     colorbar.set_label("Portfolio weight")
 
     save_pdf(fig, CS_CARRY_WEIGHTS_FIG_PATH)
