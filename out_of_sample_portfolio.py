@@ -30,14 +30,20 @@ Outputs:
 from __future__ import annotations
 
 from pathlib import Path
+
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+
+from plot_style import FULL_WIDTH_TALL, save_pdf, setup_style
 
 # ---------------------------------------------------------------------
 # Paths & constants
 # ---------------------------------------------------------------------
 DATA_DIR = Path(__file__).parent / "data"
+FIGURES_DIR = Path(__file__).parent / "figures"
 
 EVAL_PATH = DATA_DIR / "excess_returns_eval.parquet"
 HOLDOUT_PATH = DATA_DIR / "excess_returns_holdout.parquet"
@@ -46,6 +52,7 @@ SIGMA_PATH = DATA_DIR / "ewma_covariances.parquet"
 MU_PATH = DATA_DIR / "expanding_means.parquet"
 FM_COEFFICIENT_ESTIMATES_PATH = DATA_DIR / "fm_coefficient_estimates.csv"
 FM_COEFFICIENT_AVERAGES_PATH = DATA_DIR / "fm_coefficient_averages.csv"
+FM_COEFFICIENTS_FIG_PATH = FIGURES_DIR / "fm_coefficients"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 LAMBDA = 0.97
@@ -370,6 +377,83 @@ def performance_table_oos(returns: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------
+# Plots
+# ---------------------------------------------------------------------
+def plot_fm_coefficients(
+    coefficient_estimates: pd.DataFrame,
+    gamma_bar: pd.Series,
+    phi_bar: pd.Series,
+) -> None:
+    """
+    Plot 6 (Section 8(d)): per-period FM coefficients with their expanding
+    averages overlaid. Two panels, gamma (carry) on top and phi (momentum)
+    on bottom, sharing the time axis.
+
+    The carry panel shows the per-month gamma_hat oscillating around a
+    positive average — that is the signal CCV-FM trades on. The momentum
+    panel oscillates symmetrically around zero, which is why momentum
+    contributes little to the FM forecast.
+    """
+    coef_idx = coefficient_estimates.index
+    if isinstance(coef_idx, pd.PeriodIndex):
+        coef_dates = coef_idx.to_timestamp()
+    else:
+        coef_dates = pd.PeriodIndex(coef_idx, freq="M").to_timestamp()
+
+    bar_idx = gamma_bar.index
+    if isinstance(bar_idx, pd.PeriodIndex):
+        bar_dates = bar_idx.to_timestamp()
+    else:
+        bar_dates = pd.PeriodIndex(bar_idx, freq="M").to_timestamp()
+
+    fig, axes = plt.subplots(2, 1, figsize=FULL_WIDTH_TALL, sharex=True)
+
+    panels = [
+        (
+            axes[0],
+            coefficient_estimates["gamma"],
+            gamma_bar,
+            r"Carry slope $\hat\gamma_t$ vs expanding average $\bar\gamma_t$",
+            "#1f77b4",
+        ),
+        (
+            axes[1],
+            coefficient_estimates["phi"],
+            phi_bar,
+            r"Momentum slope $\hat\phi_t$ vs expanding average $\bar\phi_t$",
+            "#2ca02c",
+        ),
+    ]
+
+    for ax, per_period, expanding, title, color in panels:
+        ax.axhline(0.0, color="black", linewidth=0.6, alpha=0.6)
+        ax.plot(
+            coef_dates,
+            per_period.values,
+            color=color,
+            alpha=0.45,
+            linewidth=0.9,
+            label="Per-period estimate",
+        )
+        ax.plot(
+            bar_dates,
+            expanding.values,
+            color="black",
+            linewidth=1.6,
+            label="Expanding average",
+        )
+        ax.set_title(title)
+        ax.set_ylabel("Slope coefficient")
+        ax.xaxis.set_major_locator(mdates.YearLocator(5))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+        ax.legend(loc="best", frameon=False)
+
+    axes[1].set_xlabel("Year")
+    fig.tight_layout()
+    save_pdf(fig, FM_COEFFICIENTS_FIG_PATH)
+
+
+# ---------------------------------------------------------------------
 # Sanity checks
 # ---------------------------------------------------------------------
 def _validate_row_counts(
@@ -416,6 +500,7 @@ def _validate_row_counts(
 # Main pipeline
 # ---------------------------------------------------------------------
 def run():
+    setup_style()
     eval_returns, holdout_returns = load_inputs()
 
     # ------------------------------
@@ -497,6 +582,8 @@ def run():
     weights_fm.to_parquet(DATA_DIR / "cmve_weights_fm.parquet")
     returns_fm.to_frame().to_parquet(DATA_DIR / "cmve_returns_fm.parquet")
     oos_perf.to_csv(DATA_DIR / "oos_performance.csv")
+
+    plot_fm_coefficients(coefficient_estimates, gamma_bar, phi_bar)
 
     return {
         "oos_perf": oos_perf,
