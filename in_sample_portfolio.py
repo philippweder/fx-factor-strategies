@@ -12,15 +12,21 @@ Inputs:
 Outputs:
   data/portfolio_returns.parquet
   data/portfolio_performance.csv
+  figures/currency_corr_heatmap.pdf
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from plot_style import HALF_WIDTH, save_pdf, setup_style
+
 DATA_DIR = Path(__file__).parent / "data"
+FIGURES_DIR = Path(__file__).parent / "figures"
 
 EXCESS_RETURNS_PATH = DATA_DIR / "excess_returns_eval.parquet"
 CARRY_RETURNS_PATH = DATA_DIR / "carry_returns.parquet"
@@ -29,6 +35,7 @@ DOLLAR_RETURNS_PATH = DATA_DIR / "dollar_returns.parquet"
 
 PORT_RETURNS_PATH = DATA_DIR / "portfolio_returns.parquet"
 PORT_PERF_PATH = DATA_DIR / "portfolio_performance.csv"
+CCY_CORR_FIG_PATH = FIGURES_DIR / "currency_corr_heatmap"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 MONTHS_PER_YEAR = 12
@@ -160,7 +167,65 @@ def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
     return stats
 
 
+def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> None:
+    """
+    Plot 4 (Section 7(c)): 6x6 correlation heatmap of currency excess returns,
+    with a scree plot of the eigenvalues alongside.
+
+    The dominance of the first eigenvalue is the direct visual evidence of
+    the single-factor (dollar) structure that explains why the
+    risk-parity and mean-variance portfolios deliver similar Sharpe ratios.
+    """
+    returns = excess.rename(columns=lambda c: c.replace("excess_", ""))[CURRENCIES]
+    corr = returns.corr()
+    eigvals = np.linalg.eigvalsh(corr.values)[::-1]
+    eigvals_share = eigvals / eigvals.sum()
+
+    fig, (ax_heat, ax_scree) = plt.subplots(
+        1, 2, figsize=(HALF_WIDTH[0] * 2, HALF_WIDTH[1]), width_ratios=[1.0, 0.7]
+    )
+
+    # Heatmap
+    im = ax_heat.imshow(
+        corr.values, cmap="RdBu_r", vmin=-1.0, vmax=1.0, interpolation="nearest"
+    )
+    ax_heat.set_xticks(range(len(CURRENCIES)))
+    ax_heat.set_yticks(range(len(CURRENCIES)))
+    ax_heat.set_xticklabels(CURRENCIES)
+    ax_heat.set_yticklabels(CURRENCIES)
+    ax_heat.set_title("Correlation of currency excess returns")
+    ax_heat.grid(False)
+    for i in range(len(CURRENCIES)):
+        for j in range(len(CURRENCIES)):
+            text_color = "white" if abs(corr.values[i, j]) > 0.55 else "black"
+            ax_heat.text(
+                j,
+                i,
+                f"{corr.values[i, j]:.2f}",
+                ha="center",
+                va="center",
+                color=text_color,
+                fontsize=8,
+            )
+    fig.colorbar(im, ax=ax_heat, fraction=0.046, pad=0.04)
+
+    # Scree
+    idx = np.arange(1, len(eigvals) + 1)
+    ax_scree.bar(idx, eigvals_share, color="#1f77b4", alpha=0.85, edgecolor="black")
+    ax_scree.set_xticks(idx)
+    ax_scree.set_xlabel("Principal component")
+    ax_scree.set_ylabel("Share of total variance")
+    ax_scree.set_title("Eigenvalue scree")
+    ax_scree.set_ylim(0, 1.0)
+    for k, v in zip(idx, eigvals_share):
+        ax_scree.text(k, v + 0.02, f"{v:.0%}", ha="center", va="bottom", fontsize=8)
+
+    fig.tight_layout()
+    save_pdf(fig, CCY_CORR_FIG_PATH)
+
+
 def run() -> pd.DataFrame:
+    setup_style()
     excess, carry, mom, dollar = load_inputs()
 
     # portfolios
@@ -179,6 +244,8 @@ def run() -> pd.DataFrame:
 
     scaled.to_parquet(PORT_RETURNS_PATH)
     perf.to_csv(PORT_PERF_PATH)
+
+    plot_currency_correlation_heatmap(excess)
 
     return perf
 

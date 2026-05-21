@@ -10,26 +10,31 @@ Inputs:
 Outputs:
   data/carry_returns.parquet
   data/cs_carry_weights.parquet
+  data/ts_carry_weights.parquet
   data/carry_performance.csv
   data/forward_discount_correlations.csv
   figures/cs_carry_weights.pdf
   figures/cs_carry_weights_stacked_area.pdf
+  figures/carry_weights_panels.pdf       (CS vs TS side by side)
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
-os.environ.setdefault("XDG_CACHE_HOME", "/tmp")
-Path(os.environ["MPLCONFIGDIR"]).mkdir(parents=True, exist_ok=True)
-
-import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 import matplotlib as mpl
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+
+from plot_style import (
+    CURRENCY_COLORS,
+    FULL_WIDTH,
+    FULL_WIDTH_TALL,
+    save_pdf,
+    setup_style,
+)
 
 DATA_DIR = Path(__file__).parent / "data"
 FIGURES_DIR = Path(__file__).parent / "figures"
@@ -39,33 +44,15 @@ EVAL_RETURNS_PATH = DATA_DIR / "excess_returns_eval.parquet"
 
 CARRY_RETURNS_PATH = DATA_DIR / "carry_returns.parquet"
 CS_CARRY_WEIGHTS_PATH = DATA_DIR / "cs_carry_weights.parquet"
+TS_CARRY_WEIGHTS_PATH = DATA_DIR / "ts_carry_weights.parquet"
 CARRY_PERFORMANCE_PATH = DATA_DIR / "carry_performance.csv"
 FORWARD_DISCOUNT_CORR_PATH = DATA_DIR / "forward_discount_correlations.csv"
-CS_CARRY_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights.pdf"
-CS_CARRY_STACKED_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights_stacked_area.pdf"
+CS_CARRY_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights"
+CS_CARRY_STACKED_WEIGHTS_FIG_PATH = FIGURES_DIR / "cs_carry_weights_stacked_area"
+CARRY_WEIGHTS_PANELS_FIG_PATH = FIGURES_DIR / "carry_weights_panels"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 MONTHS_PER_YEAR = 12
-
-
-FULL_WIDTH_SIZE = (6.5243752778, 3)
-
-
-def _set_plot_style() -> None:
-    mpl.rcParams["text.usetex"] = True
-    mpl.rcParams["font.family"] = "serif"
-    mpl.rcParams["text.latex.preamble"] = "\n".join(
-        [
-            r"\usepackage{amsmath}",
-            r"\usepackage{amsfonts}",
-            r"\usepackage{amssymb}",
-        ]
-    )
-    mpl.rcParams["xtick.labelsize"] = 12
-    mpl.rcParams["ytick.labelsize"] = 12
-    mpl.rcParams["axes.labelsize"] = 12
-    mpl.rcParams["axes.labelpad"] = 8
-    mpl.rcParams["legend.fontsize"] = 12
 
 
 def _ensure_period_index(df: pd.DataFrame) -> pd.DataFrame:
@@ -172,62 +159,18 @@ def forward_discount_correlations(raw: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
-    """Save a heatmap of CS-CARRY weights over time."""
-    _set_plot_style()
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-
-    plot_data = weights[CURRENCIES].T
-    max_abs_weight = plot_data.abs().max().max()
-    n = len(CURRENCIES)
-    cmap = plt.get_cmap("RdBu", n)
-    norm = mpl.colors.BoundaryNorm(
-        np.linspace(-max_abs_weight, max_abs_weight, n + 1), n
-    )
-
-    fig = plt.figure(figsize=FULL_WIDTH_SIZE, layout="constrained")
-    ax = fig.subplots(1, 1, squeeze=True)
-    image = ax.imshow(
-        plot_data,
-        aspect="auto",
-        cmap=cmap,
-        norm=norm,
-        interpolation="nearest",
-    )
-
-    tick_positions = np.arange(0, len(weights), 60)
-    tick_labels = [str(weights.index[pos].year) for pos in tick_positions]
-
-    ax.set_xticks(tick_positions)
-    ax.set_xticklabels(tick_labels)
-    ax.set_yticks(np.arange(len(CURRENCIES)))
-    ax.set_yticklabels(CURRENCIES)
-    # ax.set_title("CS-CARRY Portfolio Weights")
-    ax.set_xlabel("Month")
-    ax.set_ylabel("Currency")
-
-    boundaries = np.linspace(-max_abs_weight, max_abs_weight, n + 1)
-    tick_positions = (boundaries[:-1] + boundaries[1:]) / 2
-    colorbar = fig.colorbar(image, ax=ax, pad=0.025)
-    colorbar.set_ticks(tick_positions)
-    colorbar.set_label("Portfolio weight")
-
-    fig.savefig(CS_CARRY_WEIGHTS_FIG_PATH, dpi=220)
-    plt.close(fig)
-
-
-def plot_cs_carry_weights_stacked_area(weights: pd.DataFrame) -> None:
-    """Save a stacked area chart of long and short CS-CARRY weights."""
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    _set_plot_style()
-
+def _stacked_carry_panel(
+    ax,
+    weights: pd.DataFrame,
+    title: str | None = None,
+) -> None:
+    """Render one stacked-area carry-weight panel on the given Axes."""
     plot_data = weights[CURRENCIES]
     long_weights = plot_data.clip(lower=0)
     short_weights = plot_data.clip(upper=0)
     dates = plot_data.index.to_timestamp()
-    colors = list(plt.get_cmap("tab10").colors[: len(CURRENCIES)])
+    colors = [CURRENCY_COLORS[ccy] for ccy in CURRENCIES]
 
-    fig, ax = plt.subplots(figsize=FULL_WIDTH_SIZE)
     ax.stackplot(
         dates,
         [long_weights[ccy] for ccy in CURRENCIES],
@@ -247,30 +190,109 @@ def plot_cs_carry_weights_stacked_area(weights: pd.DataFrame) -> None:
     )
 
     ax.axhline(0, color="black", linewidth=0.8)
-    # ax.set_title("CS-CARRY Stacked Portfolio Weights")
-    ax.set_xlabel("Month")
+    if title is not None:
+        ax.set_title(title)
     ax.set_ylabel("Portfolio weight")
-    ax.set_ylim(-1.05, 1.05)
+    ax.set_ylim(-1.10, 1.10)
     ax.xaxis.set_major_locator(mdates.YearLocator(5))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-    ax.grid(True, axis="y", alpha=0.25)
-    ax.legend(
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.14),
-        ncol=len(CURRENCIES),
-        frameon=False,
+    ax.grid(True, axis="y", alpha=0.30)
+
+
+def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
+    """
+    Save a heatmap of CS-CARRY weights over time (PDF).
+
+    Uses a discrete RdBu colormap with one level per attainable rank so
+    the six tilt magnitudes are visually distinct in the report.
+    """
+    plot_data = weights[CURRENCIES].T
+    max_abs_weight = plot_data.abs().max().max()
+    n = len(CURRENCIES)
+    cmap = plt.get_cmap("RdBu", n)
+    boundaries = np.linspace(-max_abs_weight, max_abs_weight, n + 1)
+    norm = mpl.colors.BoundaryNorm(boundaries, n)
+
+    fig = plt.figure(figsize=FULL_WIDTH, layout="constrained")
+    ax = fig.subplots(1, 1, squeeze=True)
+    image = ax.imshow(
+        plot_data,
+        aspect="auto",
+        cmap=cmap,
+        norm=norm,
+        interpolation="nearest",
     )
 
-    plt.tight_layout()
-    fig.savefig(CS_CARRY_STACKED_WEIGHTS_FIG_PATH, dpi=220, bbox_inches="tight")
-    plt.close(fig)
+    tick_positions = np.arange(0, len(weights), 60)
+    tick_labels = [str(weights.index[pos].year) for pos in tick_positions]
+
+    ax.set_xticks(tick_positions)
+    ax.set_xticklabels(tick_labels)
+    ax.set_yticks(np.arange(len(CURRENCIES)))
+    ax.set_yticklabels(CURRENCIES)
+    ax.set_xlabel("Month")
+    ax.set_ylabel("Currency")
+    ax.grid(False)
+
+    cbar_ticks = (boundaries[:-1] + boundaries[1:]) / 2
+    colorbar = fig.colorbar(image, ax=ax, pad=0.025)
+    colorbar.set_ticks(cbar_ticks)
+    colorbar.set_label("Portfolio weight")
+
+    save_pdf(fig, CS_CARRY_WEIGHTS_FIG_PATH)
+
+
+def plot_cs_carry_weights_stacked_area(weights: pd.DataFrame) -> None:
+    """Save a stacked area chart of long and short CS-CARRY weights (PDF)."""
+    fig, ax = plt.subplots(figsize=FULL_WIDTH)
+    _stacked_carry_panel(ax, weights)
+    ax.set_xlabel("Month")
+    save_pdf(fig, CS_CARRY_STACKED_WEIGHTS_FIG_PATH)
+
+
+def plot_carry_weights_panels(
+    cs_weights: pd.DataFrame, ts_weights: pd.DataFrame
+) -> None:
+    """
+    Plot 2 (Section 4(a)-(b)): CS-CARRY vs TS-CARRY weights, side by side.
+
+    Two vertically stacked panels (so the shared time axis is directly
+    comparable) showing how the cross-sectional rule produces a graduated
+    long/short tilt across currencies while the time-series rule applies a
+    flat +/- 1/N to each currency independently of the others.
+    """
+    fig, axes = plt.subplots(2, 1, figsize=FULL_WIDTH_TALL, sharex=True)
+
+    _stacked_carry_panel(
+        axes[0], cs_weights, title=r"CS-CARRY weights (rank-based tilt)"
+    )
+    _stacked_carry_panel(
+        axes[1],
+        ts_weights,
+        title=r"TS-CARRY weights ($\pm 1/N$ per sign)",
+    )
+    axes[1].set_xlabel("Month")
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=len(CURRENCIES),
+        frameon=False,
+        bbox_to_anchor=(0.5, -0.01),
+    )
+    fig.subplots_adjust(bottom=0.10)
+    save_pdf(fig, CARRY_WEIGHTS_PANELS_FIG_PATH)
 
 
 def run() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Build all part 4 carry outputs and return performance/correlation tables."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    setup_style()
+
     raw, excess_returns = load_inputs()
-    carry_returns, cs_weights, _ = construct_carry_returns(raw, excess_returns)
+    carry_returns, cs_weights, ts_weights = construct_carry_returns(raw, excess_returns)
 
     if len(carry_returns.dropna()) != 360:
         raise ValueError(
@@ -282,10 +304,13 @@ def run() -> tuple[pd.DataFrame, pd.DataFrame]:
 
     carry_returns.to_parquet(CARRY_RETURNS_PATH)
     cs_weights.to_parquet(CS_CARRY_WEIGHTS_PATH)
+    ts_weights.to_parquet(TS_CARRY_WEIGHTS_PATH)
     perf.to_csv(CARRY_PERFORMANCE_PATH)
     fd_corr.to_csv(FORWARD_DISCOUNT_CORR_PATH)
+
     plot_cs_carry_weights(cs_weights)
     plot_cs_carry_weights_stacked_area(cs_weights)
+    plot_carry_weights_panels(cs_weights, ts_weights)
 
     return perf, fd_corr
 

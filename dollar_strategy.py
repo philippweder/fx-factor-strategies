@@ -10,21 +10,35 @@ Inputs:
 Outputs:
   data/dollar_returns.parquet
   data/dollar_performance.csv
+  figures/overnight_rates.pdf
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from plot_style import (
+    CURRENCY_COLORS,
+    FULL_WIDTH,
+    add_zlb_band,
+    save_pdf,
+    setup_style,
+)
+
 DATA_DIR = Path(__file__).parent / "data"
+FIGURES_DIR = Path(__file__).parent / "figures"
 
 RAW_DATA_PATH = DATA_DIR / "raw_data.parquet"
 EVAL_RETURNS_PATH = DATA_DIR / "excess_returns_eval.parquet"
 
 DOLLAR_RETURNS_PATH = DATA_DIR / "dollar_returns.parquet"
 DOLLAR_PERF_PATH = DATA_DIR / "dollar_performance.csv"
+OVERNIGHT_RATES_FIG_PATH = FIGURES_DIR / "overnight_rates"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 MONTHS_PER_YEAR = 12
@@ -96,7 +110,57 @@ def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
     return stats
 
 
+def plot_overnight_rates(raw: pd.DataFrame) -> None:
+    """
+    Plot 3 (Section 6(a)): six foreign overnight rates + the US rate.
+
+    Rates are converted back to annualised percent for display. The ZLB
+    period (2009-2015) is shaded to highlight the cross-sectional rate
+    compression that gutted the DOLLAR-CARRY signal during those years.
+    """
+    rates = raw[[f"rate_{c}" for c in CURRENCIES + ["USD"]]].copy()
+    # Stored as monthly decimals -> annualised percent.
+    rates = rates * MONTHS_PER_YEAR * 100
+    rates.columns = CURRENCIES + ["USD"]
+    rates.index = rates.index.to_timestamp()
+
+    fig, ax = plt.subplots(figsize=FULL_WIDTH)
+    add_zlb_band(ax)
+
+    for ccy in CURRENCIES:
+        ax.plot(
+            rates.index,
+            rates[ccy],
+            color=CURRENCY_COLORS[ccy],
+            linewidth=1.2,
+            label=ccy,
+        )
+    ax.plot(
+        rates.index,
+        rates["USD"],
+        color=CURRENCY_COLORS["USD"],
+        linewidth=2.0,
+        label="USD",
+    )
+
+    ax.axhline(0.0, color="black", linewidth=0.6, alpha=0.6)
+    ax.set_title("Overnight interbank rates: G10 vs USD")
+    ax.set_xlabel("Year")
+    ax.set_ylabel(r"Annualised rate (\% per year)")
+    ax.xaxis.set_major_locator(mdates.YearLocator(5))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    ax.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.14),
+        ncol=len(CURRENCIES) + 2,
+        frameon=False,
+    )
+    save_pdf(fig, OVERNIGHT_RATES_FIG_PATH)
+
+
 def run():
+
+    setup_style()
 
     raw, excess = load_inputs()
 
@@ -111,6 +175,8 @@ def run():
 
     dollar_returns.to_parquet(DOLLAR_RETURNS_PATH)
     perf.to_csv(DOLLAR_PERF_PATH)
+
+    plot_overnight_rates(raw)
 
     return perf
 
