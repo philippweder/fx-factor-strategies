@@ -179,15 +179,19 @@ def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
 
     plot_data = weights[CURRENCIES].T
     max_abs_weight = plot_data.abs().max().max()
+    n = len(CURRENCIES)
+    cmap = plt.get_cmap("RdBu", n)
+    norm = mpl.colors.BoundaryNorm(
+        np.linspace(-max_abs_weight, max_abs_weight, n + 1), n
+    )
 
     fig = plt.figure(figsize=FULL_WIDTH_SIZE, layout="constrained")
     ax = fig.subplots(1, 1, squeeze=True)
     image = ax.imshow(
         plot_data,
         aspect="auto",
-        cmap="RdBu",
-        vmin=-max_abs_weight,
-        vmax=max_abs_weight,
+        cmap=cmap,
+        norm=norm,
         interpolation="nearest",
     )
 
@@ -202,7 +206,10 @@ def plot_cs_carry_weights(weights: pd.DataFrame) -> None:
     ax.set_xlabel("Month")
     ax.set_ylabel("Currency")
 
+    boundaries = np.linspace(-max_abs_weight, max_abs_weight, n + 1)
+    tick_positions = (boundaries[:-1] + boundaries[1:]) / 2
     colorbar = fig.colorbar(image, ax=ax, pad=0.025)
+    colorbar.set_ticks(tick_positions)
     colorbar.set_label("Portfolio weight")
 
     fig.savefig(CS_CARRY_WEIGHTS_FIG_PATH, dpi=220)
