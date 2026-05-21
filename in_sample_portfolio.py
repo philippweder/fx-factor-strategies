@@ -216,6 +216,22 @@ def compute_rp_dollar_correlation(excess: pd.DataFrame, dollar: pd.DataFrame) ->
     return rp.loc[common_idx].corr(dollar.loc[common_idx, "DOLLAR"])
 
 
+def compute_mv_cs_carry_correlation(excess: pd.DataFrame, carry: pd.DataFrame) -> float:
+    """
+    Correlation between MV-CCY and the CS-CARRY factor.
+
+    MV-CCY tilts the currency basket in proportion to Sigma^{-1} mu. If the
+    cross-section's expected returns are mostly explained by interest-rate
+    differentials, MV-CCY's tilt aligns with the cross-sectional carry rule
+    (long high-yield, short low-yield). A high correlation therefore says
+    "the in-sample mean-variance bet on G10 currencies is essentially the
+    carry trade in disguise."
+    """
+    mv = currency_portfolios(excess)["MV-CCY"]
+    common_idx = mv.index.intersection(carry.index)
+    return mv.loc[common_idx].corr(carry.loc[common_idx, "CS-CARRY"])
+
+
 def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
     """
     Plot 4 (Section 7(c)): three separate figures — correlation heatmap,
@@ -237,6 +253,7 @@ def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
     )
     ax_heat.set_xticks(range(len(CURRENCIES)))
     ax_heat.set_yticks(range(len(CURRENCIES)))
+    ax_heat.set_xticklabels(CURRENCIES, rotation=45, ha="right")
     ax_heat.set_xticklabels(CURRENCIES, rotation=45, ha="right")
     ax_heat.set_yticklabels(CURRENCIES)
     # ax_heat.set_title("Correlation heatmap")
@@ -292,11 +309,14 @@ def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
 
 
 def print_dollar_diagnostics(
-    pc1: pd.Series, eigvals_share: np.ndarray, rp_dollar_corr: float
+    pc1: pd.Series,
+    eigvals_share: np.ndarray,
+    rp_dollar_corr: float,
+    mv_cs_carry_corr: float,
 ) -> pd.DataFrame:
     """
-    Print PC1 loadings and the RP-DOLLAR correlation in a structured block,
-    and return them as a DataFrame for downstream saving.
+    Print PC1 loadings and the two headline portfolio correlations in a
+    structured block, and return everything as a DataFrame for saving.
     """
     width = 64
     border = "=" * width
@@ -313,12 +333,15 @@ def print_dollar_diagnostics(
     print(f"\nPC1 variance share: {eigvals_share[0]:.1%}")
     print("(Cumulative top-2 PCs: " f"{(eigvals_share[0] + eigvals_share[1]):.1%})")
 
-    print(f"\ncorr(RP-CCY, DOLLAR) = {rp_dollar_corr:.4f}")
+    print("\nHeadline portfolio correlations:")
+    print(f"  corr(RP-CCY, DOLLAR)    = {rp_dollar_corr:+.4f}")
+    print(f"  corr(MV-CCY, CS-CARRY)  = {mv_cs_carry_corr:+.4f}")
     print(border)
 
     diag = pc1.to_frame("pc1_loading")
     diag.loc["__pc1_variance_share__"] = eigvals_share[0]
     diag.loc["__corr_rp_ccy_dollar__"] = rp_dollar_corr
+    diag.loc["__corr_mv_ccy_cs_carry__"] = mv_cs_carry_corr
     return diag
 
 
@@ -346,8 +369,11 @@ def run() -> pd.DataFrame:
     pc1 = plot_currency_correlation_heatmap(excess)
     _, eigvals_share = compute_pc1_loadings(excess)
     rp_dollar_corr = compute_rp_dollar_correlation(excess, dollar)
+    mv_cs_carry_corr = compute_mv_cs_carry_correlation(excess, carry)
 
-    diag = print_dollar_diagnostics(pc1, eigvals_share, rp_dollar_corr)
+    diag = print_dollar_diagnostics(
+        pc1, eigvals_share, rp_dollar_corr, mv_cs_carry_corr
+    )
     diag.to_csv(DOLLAR_DIAG_PATH)
 
     return perf
