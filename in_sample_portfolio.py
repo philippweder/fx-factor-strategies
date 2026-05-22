@@ -325,8 +325,6 @@ def print_dollar_diagnostics(
     print(border)
 
     print("\nFirst principal vector (PC1 loadings on currency excess returns):")
-    vec_str = "  [" + ",  ".join(f"{c}: {v:+.4f}" for c, v in pc1.items()) + "]"
-    print(vec_str)
     loadings_df = pc1.round(4).to_frame("PC1 loading")
     loadings_df.index.name = "Currency"
     print(loadings_df.to_string())
