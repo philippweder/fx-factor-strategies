@@ -38,14 +38,13 @@ import matplotlib as mpl  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # Figure sizes (inches). Matches the LaTeX text width used by the report so
 # figures inserted at \linewidth do not need additional scaling.
 # ---------------------------------------------------------------------------
-FULL_WIDTH = (6.52, 3.0)        # full text width, single panel
-FULL_WIDTH_TALL = (6.52, 4.5)   # full width, two stacked panels
-HALF_WIDTH = (3.2, 2.5)         # half text width, e.g. for 2-up figures
+FULL_WIDTH = (6.52, 2.75)  # full text width, single panel
+FULL_WIDTH_TALL = (6.52, 3.75)  # full width, two stacked panels
+HALF_WIDTH = (3.2, 2.5)  # half text width, e.g. for 2-up figures
 
 
 # ---------------------------------------------------------------------------
@@ -62,23 +61,23 @@ CURRENCY_COLORS: dict[str, str] = {
 }
 
 FACTOR_COLORS: dict[str, str] = {
-    "CS-CARRY":     "#1f77b4",
-    "TS-CARRY":     "#5fa8d6",
-    "CS-MOM":       "#2ca02c",
-    "TS-MOM":       "#7fbf7f",
-    "DOLLAR":       "#d62728",
+    "CS-CARRY": "#1f77b4",
+    "TS-CARRY": "#5fa8d6",
+    "CS-MOM": "#2ca02c",
+    "TS-MOM": "#7fbf7f",
+    "DOLLAR": "#d62728",
     "DOLLAR-CARRY": "#f0805d",
 }
 
 PORTFOLIO_COLORS: dict[str, str] = {
-    "EW-CCY":  "#7f7f7f",
-    "RP-CCY":  "#bcbd22",
-    "MV-CCY":  "#1f77b4",
-    "EW-FAC":  "#9467bd",
-    "RP-FAC":  "#17becf",
-    "MV-FAC":  "#2ca02c",
+    "EW-CCY": "#7f7f7f",
+    "RP-CCY": "#bcbd22",
+    "MV-CCY": "#1f77b4",
+    "EW-FAC": "#9467bd",
+    "RP-FAC": "#17becf",
+    "MV-FAC": "#2ca02c",
     "CCV-Exp": "#ff7f0e",
-    "CCV-FM":  "#d62728",
+    "CCV-FM": "#d62728",
 }
 
 
@@ -86,9 +85,9 @@ PORTFOLIO_COLORS: dict[str, str] = {
 # Stress periods for cumulative-return plots (Section 4-8 context).
 # ---------------------------------------------------------------------------
 STRESS_PERIODS: list[tuple[str, str, str]] = [
-    ("2007-08-01", "2007-08-31", "BNP Paribas"),
+    # ("2007-08-01", "2007-08-31", "BNP Paribas"),
     ("2008-09-01", "2008-12-31", "GFC peak"),
-    ("2020-03-01", "2020-03-31", "COVID shock"),
+    ("2020-01-01", "2020-05-31", "COVID shock"),
 ]
 
 
@@ -105,8 +104,14 @@ def setup_style() -> None:
             "axes.titlesize": 12,
             "axes.labelsize": 11,
             "legend.fontsize": 9,
-            "xtick.labelsize": 10,
-            "ytick.labelsize": 10,
+            "legend.framealpha": 1.0,
+            "legend.facecolor": "white",
+            "legend.frameon": True,
+            "legend.edgecolor": "black",
+            "legend.shadow": False,
+            "legend.fancybox": False,
+            "xtick.labelsize": 9,
+            "ytick.labelsize": 9,
             "savefig.format": "pdf",
             "savefig.bbox": "tight",
             "savefig.dpi": 300,
@@ -135,12 +140,11 @@ def add_stress_bands(ax, alpha: float = 0.18, annotate: bool = False) -> None:
             linewidth=0,
         )
         if annotate:
-            mid = pd.Timestamp(start) + (pd.Timestamp(end) - pd.Timestamp(start)) / 2
             ax.annotate(
                 label,
-                xy=(mid, 0.97),
+                xy=(pd.Timestamp(start), 0.97),
                 xycoords=("data", "axes fraction"),
-                ha="center",
+                ha="right",
                 va="top",
                 fontsize=7,
                 color="dimgray",

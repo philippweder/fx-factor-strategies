@@ -36,8 +36,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from statsmodels.tsa.stattools import acf
 
-from plot_style import FULL_WIDTH_TALL, save_pdf, setup_style
+from plot_style import (
+    FULL_WIDTH,
+    FULL_WIDTH_TALL,
+    PORTFOLIO_COLORS,
+    add_stress_bands,
+    save_pdf,
+    setup_style,
+)
 
 # ---------------------------------------------------------------------
 # Paths & constants
@@ -53,6 +61,7 @@ MU_PATH = DATA_DIR / "expanding_means.parquet"
 FM_COEFFICIENT_ESTIMATES_PATH = DATA_DIR / "fm_coefficient_estimates.csv"
 FM_COEFFICIENT_AVERAGES_PATH = DATA_DIR / "fm_coefficient_averages.csv"
 FM_COEFFICIENTS_FIG_PATH = FIGURES_DIR / "fm_coefficients"
+FORECAST_VOL_FIG_PATH = FIGURES_DIR / "forecast_vol"
 
 CURRENCIES = ["AUD", "CAD", "EUR", "GBP", "JPY", "NZD"]
 LAMBDA = 0.97
@@ -255,46 +264,36 @@ def fama_macbeth_forecast(
 # (d) Fama-MacBeth coefficients.
 # ---------------------------------------------------------------------
 def fama_macbeth_summary(
-    coefficient_estimates: pd.DataFrame, start_date: pd.Period, end_date: pd.Period
+    coefficient_estimates: pd.DataFrame,
+    start_date: pd.Period,
+    end_date: pd.Period,
+    lags=5,
 ):
-    """
-    Compute Fama-MacBeth coefficient averages and t-stats.
-
-    Restricts the per-period estimates to those whose dependent variable
-    X_t falls inside the evaluation sample [start_date, end_date]
-    (spec §8(d): "over the evaluation sample (January 1995–December 2024)").
-    The reported t-statistic is the standard Fama-MacBeth statistic
-    gamma_mean / (gamma_std / sqrt(T)), treating the cross-sectional
-    estimates as iid across months.
-    """
-
     coefficients = coefficient_estimates.loc[
         (coefficient_estimates.index >= start_date)
         & (coefficient_estimates.index <= end_date)
     ]
+
     gamma_series = coefficients["gamma"]
     phi_series = coefficients["phi"]
+    gamma = gamma_series.dropna().values
+    phi = phi_series.dropna().values
 
-    T = len(gamma_series)
-    if T == EXPECTED_EVAL_LENGTH:
-        print(
-            f"[OOS sanity] length of gamma series {T = } (expected {EXPECTED_EVAL_LENGTH}) - OK"
-        )
-    else:
-        print(
-            f"[OOS sanity] warning: expected {EXPECTED_EVAL_LENGTH} gamma observations, got {T}."
-        )
+    X_const = np.ones((len(gamma), 1))
+    gamma_fit = sm.OLS(gamma, X_const).fit(cov_type="HAC", cov_kwds={"maxlags": lags})
 
-    gamma_mean = gamma_series.mean()
-    gamma_std = gamma_series.std(ddof=1)
-    gamma_t = gamma_mean / (gamma_std / np.sqrt(T))
-
-    phi_mean = phi_series.mean()
-    phi_std = phi_series.std(ddof=1)
-    phi_t = phi_mean / (phi_std / np.sqrt(T))
+    X_const = np.ones((len(phi), 1))
+    phi_fit = sm.OLS(phi, X_const).fit(cov_type="HAC", cov_kwds={"maxlags": lags})
 
     summary = pd.DataFrame(
-        {"coef": [gamma_mean, phi_mean], "t-stat": [gamma_t, phi_t]},
+        {
+            "coef": [gamma.mean(), phi.mean()],
+            "t-stat (classical)": [
+                gamma.mean() / (gamma.std(ddof=1) / np.sqrt(len(gamma))),
+                phi.mean() / (phi.std(ddof=1) / np.sqrt(len(phi))),
+            ],
+            "t-stat (HAC)": [gamma_fit.tvalues[0], phi_fit.tvalues[0]],
+        },
         index=["Carry (gamma)", "Momentum (phi)"],
     )
 
@@ -406,7 +405,7 @@ def plot_fm_coefficients(
     else:
         bar_dates = pd.PeriodIndex(bar_idx, freq="M").to_timestamp()
 
-    fig, axes = plt.subplots(2, 1, figsize=FULL_WIDTH_TALL, sharex=True)
+    fig, axes = plt.subplots(2, 1, figsize=FULL_WIDTH_TALL, sharex=True, sharey=True)
 
     panels = [
         (
@@ -451,6 +450,57 @@ def plot_fm_coefficients(
     axes[1].set_xlabel("Year")
     fig.tight_layout()
     save_pdf(fig, FM_COEFFICIENTS_FIG_PATH)
+
+
+# ---------------------------------------------------------------------
+# (g) Realized vol vs target
+# ---------------------------------------------------------------------
+def plot_realized_vol(
+    returns_exp: pd.Series,
+    returns_fm: pd.Series,
+    target_vol: float = TARGET_ANNUAL_VOL,
+) -> tuple[pd.Series, pd.Series]:
+    """
+    Single-panel figure: 3-month rolling realized annualized volatility for
+    CCV-Exp and CCV-FM against the 10% target line.
+    """
+    rv_exp = returns_exp.rolling(3).std() * np.sqrt(MONTHS_PER_YEAR)
+    rv_fm = returns_fm.rolling(3).std() * np.sqrt(MONTHS_PER_YEAR)
+    dates_exp = rv_exp.index.to_timestamp()
+    dates_fm = rv_fm.index.to_timestamp()
+
+    fig, ax = plt.subplots(figsize=FULL_WIDTH)
+    ax.plot(
+        dates_exp,
+        rv_exp.values,
+        color=PORTFOLIO_COLORS["CCV-Exp"],
+        linewidth=1.4,
+        label="CCV-Exp",
+    )
+    ax.plot(
+        dates_fm,
+        rv_fm.values,
+        color=PORTFOLIO_COLORS["CCV-FM"],
+        linewidth=1.4,
+        label="CCV-FM",
+    )
+    ax.axhline(
+        target_vol,
+        color="black",
+        linestyle="--",
+        linewidth=0.8,
+        label=f"Target ({target_vol:.0%})",
+    )
+    add_stress_bands(ax, annotate=True)
+    ax.set_ylabel("Annualized volatility")
+    ax.xaxis.set_major_locator(mdates.YearLocator(5))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    ax.set_xlabel("Year")
+    ax.legend()
+    fig.tight_layout()
+    save_pdf(fig, FORECAST_VOL_FIG_PATH)
+
+    return rv_exp, rv_fm
 
 
 # ---------------------------------------------------------------------
@@ -584,6 +634,7 @@ def run():
     oos_perf.to_csv(DATA_DIR / "oos_performance.csv")
 
     plot_fm_coefficients(coefficient_estimates, gamma_bar, phi_bar)
+    plot_realized_vol(returns_exp, returns_fm)
 
     return {
         "oos_perf": oos_perf,
@@ -595,12 +646,7 @@ def run():
 
 def main():
     results = run()
-    fm_summary = results["fm_summary"].rename(
-        index={
-            "Carry (gamma)": "gamma_bar",
-            "Momentum (phi)": "phi_bar",
-        }
-    )
+    fm_summary = results["fm_summary"]
     print("Fama-MacBeth OOS coefficients:")
     print(fm_summary.round(3).to_string())
     print()

@@ -57,8 +57,7 @@ def load_inputs():
 
 
 def construct_dollar_returns(
-    raw: pd.DataFrame,
-    excess_returns: pd.DataFrame
+    raw: pd.DataFrame, excess_returns: pd.DataFrame
 ) -> pd.DataFrame:
 
     # rename excess_X -> X
@@ -82,10 +81,7 @@ def construct_dollar_returns(
 
     dollar_carry = signal * dollar
 
-    out = pd.DataFrame({
-        "DOLLAR": dollar,
-        "DOLLAR-CARRY": dollar_carry
-    })
+    out = pd.DataFrame({"DOLLAR": dollar, "DOLLAR-CARRY": dollar_carry})
 
     return out
 
@@ -124,8 +120,9 @@ def plot_overnight_rates(raw: pd.DataFrame) -> None:
     rates.columns = CURRENCIES + ["USD"]
     rates.index = rates.index.to_timestamp()
 
-    fig, ax = plt.subplots(figsize=FULL_WIDTH)
-    add_zlb_band(ax)
+    fig, (ax, legax) = plt.subplots(
+        1, 2, figsize=FULL_WIDTH, gridspec_kw={"width_ratios": [9, 1]}
+    )
 
     for ccy in CURRENCIES:
         ax.plot(
@@ -142,17 +139,21 @@ def plot_overnight_rates(raw: pd.DataFrame) -> None:
         linewidth=2.0,
         label="USD",
     )
+    add_zlb_band(ax)
 
     ax.axhline(0.0, color="black", linewidth=0.6, alpha=0.6)
-    ax.set_title("Overnight interbank rates: G10 vs USD")
     ax.set_xlabel("Year")
-    ax.set_ylabel(r"Annualised rate (\% per year)")
+    ax.set_ylabel(r"Annualized rate (\% per year)")
     ax.xaxis.set_major_locator(mdates.YearLocator(5))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-    ax.legend(
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.14),
-        ncol=len(CURRENCIES) + 2,
+
+    h, l = ax.get_legend_handles_labels()
+    legax.axis("off")
+    legax.legend(
+        h,
+        l,
+        loc="center",
+        ncol=1,
         frameon=False,
     )
     save_pdf(fig, OVERNIGHT_RATES_FIG_PATH)
