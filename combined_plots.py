@@ -31,7 +31,6 @@ import pandas as pd
 from plot_style import (
     FACTOR_COLORS,
     FULL_WIDTH,
-    PORTFOLIO_COLORS,
     add_stress_bands,
     save_pdf,
     setup_style,
