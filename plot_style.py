@@ -44,7 +44,7 @@ import pandas as pd  # noqa: E402
 # ---------------------------------------------------------------------------
 FULL_WIDTH = (6.52, 2.75)  # full text width, single panel
 FULL_WIDTH_TALL = (6.52, 3.75)  # full width, two stacked panels
-HALF_WIDTH = (3.2, 2.5)  # half text width, e.g. for 2-up figures
+HALF_WIDTH = (3.2, 2.25)  # half text width, e.g. for 2-up figures
 
 
 # ---------------------------------------------------------------------------
