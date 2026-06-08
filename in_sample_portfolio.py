@@ -297,6 +297,7 @@ def plot_currency_correlation_heatmap(excess: pd.DataFrame) -> pd.Series:
     ax_pc1.set_xlabel("Currency")
     ax_pc1.set_ylabel("PC1 loading")
     # ax_pc1.set_title("PC1 loadings (dollar factor)")
+    ax_pc1.set_xticks(range(len(CURRENCIES)))
     ax_pc1.set_xticklabels(CURRENCIES, rotation=45, ha="right")
     ymax = max(0.6, pc1.values.max() + 0.1)
     ax_pc1.set_ylim(0.0, ymax)
