@@ -88,7 +88,9 @@ def construct_dollar_returns(
 
 def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
 
-    stats = pd.DataFrame(index=["Mean (%)", "t-stat", "Std. dev. (%)", "Sharpe"])
+    stats = pd.DataFrame(
+        index=["Mean (%)", "t-stat", "Std. dev. (%)", "Sharpe", "Skewness"]
+    )
 
     for col in returns.columns:
         r = returns[col].dropna()
@@ -101,6 +103,7 @@ def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
             mean / (std / np.sqrt(len(r))),
             std * np.sqrt(MONTHS_PER_YEAR) * 100,
             mean / std * np.sqrt(MONTHS_PER_YEAR),
+            r.skew(),
         ]
 
     return stats

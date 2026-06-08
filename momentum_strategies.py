@@ -102,7 +102,9 @@ def construct_momentum_returns(
 
 
 def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
-    stats = pd.DataFrame(index=["Mean (%)", "t-stat", "Std. dev. (%)", "Sharpe"])
+    stats = pd.DataFrame(
+        index=["Mean (%)", "t-stat", "Std. dev. (%)", "Sharpe", "Skewness"]
+    )
 
     for col in returns.columns:
         series = returns[col].dropna()
@@ -114,6 +116,7 @@ def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
             mean / (std / np.sqrt(len(series))),
             std * np.sqrt(MONTHS_PER_YEAR) * 100,
             mean / std * np.sqrt(MONTHS_PER_YEAR),
+            series.skew(),
         ]
 
     return stats

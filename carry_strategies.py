@@ -129,7 +129,9 @@ def construct_carry_returns(
 
 def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
     """Compute the part 4 performance statistics."""
-    stats = pd.DataFrame(index=["Mean (%)", "t-stat", "Std. dev. (%)", "Sharpe"])
+    stats = pd.DataFrame(
+        index=["Mean (%)", "t-stat", "Std. dev. (%)", "Sharpe", "Skewness"]
+    )
     for col in returns.columns:
         series = returns[col].dropna()
         mean = series.mean()
@@ -139,6 +141,7 @@ def performance_table(returns: pd.DataFrame) -> pd.DataFrame:
             mean / (std / np.sqrt(len(series))),
             std * np.sqrt(MONTHS_PER_YEAR) * 100,
             mean / std * np.sqrt(MONTHS_PER_YEAR),
+            series.skew(),
         ]
     return stats
 
