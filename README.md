@@ -61,6 +61,16 @@ Fama-MacBeth risk premia over the same sample, with Newey-West standard errors:
 the carry premium is 1.84 with a HAC t-statistic of 2.81, and the momentum
 premium is 0.01 with a HAC t-statistic of 1.06.
 
+![First principal component loadings](docs/figures/currency_corr_pc1.png)
+
+Loadings of the six currency excess returns on their first principal component,
+1995 to 2024. The component explains 58.9% of total variance and loads almost
+evenly on five currencies, with JPY the clear exception at 0.19. That is the
+dollar factor recovered from the correlation structure alone. The equal-risk
+currency portfolio correlates 0.998 with the dollar factor, and the in-sample
+mean-variance currency portfolio correlates 0.81 with cross-sectional carry, so
+these portfolios are close to the factors rather than being new bets.
+
 ![Fama-MacBeth coefficient estimates](docs/figures/fm_coefficients.png)
 
 Per-period Fama-MacBeth slope estimates and their expanding averages, 1991 to
