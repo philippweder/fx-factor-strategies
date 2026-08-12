@@ -18,9 +18,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from fx_factors.paths import DATA_DIR
 
-
-DATA_DIR = Path(__file__).parent / "data"
 
 RAW_DATA_PATH = DATA_DIR / "raw_data.parquet"
 EVAL_RETURNS_PATH = DATA_DIR / "excess_returns_eval.parquet"

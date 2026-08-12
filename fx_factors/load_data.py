@@ -35,6 +35,7 @@ import pandas as pd
 import wrds
 from dotenv import load_dotenv
 from fredapi import Fred
+from fx_factors.paths import DATA_DIR
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -51,7 +52,6 @@ END_DATE = "2024-12-31"
 EXPECTED_EVAL_ROWS = 360  # 30 years * 12 months
 EXPECTED_HOLDOUT_ROWS = 48  #  4 years * 12 months
 
-DATA_DIR = Path(__file__).parent / "data"
 RAW_OUTPUT_PATH = DATA_DIR / "raw_data.parquet"
 EVAL_OUTPUT_PATH = DATA_DIR / "excess_returns_eval.parquet"
 HOLDOUT_OUTPUT_PATH = DATA_DIR / "excess_returns_holdout.parquet"

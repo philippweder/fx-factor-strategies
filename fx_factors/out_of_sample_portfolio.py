@@ -38,7 +38,8 @@ import pandas as pd
 import statsmodels.api as sm
 from statsmodels.tsa.stattools import acf
 
-from plot_style import (
+from fx_factors.paths import DATA_DIR, FIGURES_DIR
+from fx_factors.plot_style import (
     FULL_WIDTH,
     FULL_WIDTH_TALL,
     PORTFOLIO_COLORS,
@@ -50,8 +51,6 @@ from plot_style import (
 # ---------------------------------------------------------------------
 # Paths & constants
 # ---------------------------------------------------------------------
-DATA_DIR = Path(__file__).parent / "data"
-FIGURES_DIR = Path(__file__).parent / "figures"
 
 EVAL_PATH = DATA_DIR / "excess_returns_eval.parquet"
 HOLDOUT_PATH = DATA_DIR / "excess_returns_holdout.parquet"

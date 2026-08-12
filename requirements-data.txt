@@ -1,0 +1,13 @@
+# Dependencies for rebuilding the source datasets with fx_factors/load_data.py.
+# Only needed if you have WRDS and FRED credentials. Install with:
+#
+#     pip install -r requirements.txt -r requirements-data.txt
+#
+# Requires WRDS_USERNAME, WRDS_PASSWORD (or ~/.pgpass) and FRED_API_KEY in a
+# .env file. See .env.example.
+
+wrds>=3.1.6
+psycopg2>=2.9.11
+fredapi>=0.5.2
+python-dotenv>=1.2.2
+sqlalchemy>=2.0

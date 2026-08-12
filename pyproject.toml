@@ -1,20 +1,30 @@
 [project]
-name = "investments-project"
+name = "fx-factor-strategies"
 version = "0.1.0"
-description = "Add your description here"
+description = "Currency carry, momentum and dollar factor strategies on a six-currency G10 panel, with in-sample and out-of-sample portfolio construction."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "fredapi>=0.5.2",
     "matplotlib>=3.10.8",
     "numpy>=2.4.4",
     "pandas<3.0",
-    "psycopg2>=2.9.11",
     "pyarrow>=23.0.1",
-    "python-dotenv>=1.2.2",
+    "pytest>=8.0",
     "scipy>=1.17.1",
-    "seaborn>=0.13.2",
-    "sqlalchemy>=2.0",
     "statsmodels>=0.14.6",
+]
+
+[project.optional-dependencies]
+# Required only by fx_factors/load_data.py to rebuild the datasets from WRDS
+# and FRED. Mirrors requirements-data.txt.
+data = [
+    "fredapi>=0.5.2",
+    "psycopg2>=2.9.11",
+    "python-dotenv>=1.2.2",
+    "sqlalchemy>=2.0",
     "wrds>=3.1.6",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

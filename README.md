@@ -1,146 +1,200 @@
-# investments-project
+# FX factor strategies
 
-Code for the project in FIN-405 (currency carry, momentum and dollar factors).
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 
-## Quick start (for graders)
+Carry, momentum and dollar factor strategies on a six-currency G10 panel, with
+in-sample and out-of-sample portfolio construction. The panel covers AUD, CAD,
+EUR, GBP, JPY and NZD against the USD at monthly frequency from 1991 to 2024.
+Strategies are evaluated on the 360 months from January 1995 to December 2024.
+The four years before that are held back and used only to initialize the
+signals.
 
-Everything needed to reproduce the analysis is included in this folder — the
-cached datasets are in `data/`, so **no database access or API keys are
-required**. You only need Python 3.12+ and `pip`.
+![Cumulative returns of the six factor strategies](docs/figures/cumulative_factor_returns.png)
 
-**1. Create and activate a virtual environment**, then install the dependencies:
+Growth of one dollar in each factor strategy, January 1995 to December 2024.
+Shaded bands mark the peak of the global financial crisis and the COVID shock.
+
+## Results
+
+Factor strategies, 360 monthly observations from 1995 to 2024. Mean and
+standard deviation are annualized percentages.
+
+| Statistic     | CS-CARRY | TS-CARRY | CS-MOM | TS-MOM | DOLLAR | DOLLAR-CARRY |
+| ------------- | -------: | -------: | -----: | -----: | -----: | -----------: |
+| Mean (%)      |    3.68  |    2.77  |  0.24  |  1.56  | -0.01  |        2.13  |
+| t-stat        |    2.16  |    2.57  |  0.15  |  1.29  | -0.01  |        1.54  |
+| Std. dev. (%) |    9.34  |    5.91  |  8.41  |  6.62  |  7.58  |        7.55  |
+| Sharpe        |    0.39  |    0.47  |  0.03  |  0.24  | -0.00  |        0.28  |
+| Skewness      |   -0.79  |   -1.01  | -0.27  |  0.25  | -0.01  |       -0.20  |
+
+Both carry strategies earn a positive premium and both are negatively skewed.
+That pairing is the central stylized fact of the currency carry literature, and
+it is visible here without being imposed.
+
+In-sample portfolios, each scaled to 10% annualized volatility so the Sharpe
+ratios are directly comparable. CCY portfolios are built from the six
+currencies, FAC portfolios from the six factors.
+
+| Statistic | EW-CCY | RP-CCY | MV-CCY | EW-FAC | RP-FAC | MV-FAC |
+| --------- | -----: | -----: | -----: | -----: | -----: | -----: |
+| Mean (%)  | -0.02  | -0.10  |  4.65  |  4.08  |  4.15  |  5.98  |
+| t-stat    | -0.01  | -0.06  |  2.55  |  2.23  |  2.27  |  3.28  |
+| Sharpe    | -0.00  | -0.01  |  0.47  |  0.41  |  0.42  |  0.60  |
+
+Out-of-sample conditional mean-variance efficient portfolios. Weights at each
+date use only information available at that date. CCV-Exp forecasts returns
+with an expanding-window mean. CCV-FM forecasts them with Fama-MacBeth risk
+premia.
+
+| Statistic     | CCV-Exp | CCV-FM |
+| ------------- | ------: | -----: |
+| Mean (%)      |   2.13  |  6.24  |
+| t-stat        |   0.99  |  2.85  |
+| Std. dev. (%) |  11.83  | 11.98  |
+| Sharpe        |   0.18  |  0.52  |
+
+The out-of-sample gap between the two forecast methods is the main result. Both
+use the same conditional covariance estimate and differ only in how expected
+returns are formed.
+
+Fama-MacBeth risk premia over the same sample, with Newey-West standard errors:
+the carry premium is 1.84 with a HAC t-statistic of 2.81, and the momentum
+premium is 0.01 with a HAC t-statistic of 1.06.
+
+![Fama-MacBeth coefficient estimates](docs/figures/fm_coefficients.png)
+
+Per-period Fama-MacBeth slope estimates and their expanding averages, 1991 to
+2024. The momentum slope is an order of magnitude smaller than the carry slope
+and is plotted on the same axis to make that comparison direct.
+
+The full set of result tables is in [docs/results](docs/results).
+
+## What is implemented
+
+- Cross-sectional and time-series carry, built from interest-rate differentials
+- Cross-sectional and time-series momentum
+- Dollar and dollar-carry factors
+- Fama-MacBeth regressions with Newey-West HAC standard errors
+- EWMA conditional covariance estimation
+- Conditional mean-variance efficient portfolios
+- Expanding-window and Fama-MacBeth return forecasts, compared out of sample
+- Equal-weight, risk-parity and mean-variance portfolios over currencies and over factors
+- Principal-component diagnostics of the currency correlation structure
+
+![CS-CARRY portfolio weights over time](docs/figures/cs_carry_weights.png)
+
+Cross-sectional carry weights by currency and month, 1995 to 2024. JPY is short
+for almost the entire sample and NZD and AUD are long for most of it, which is
+what a rank-based carry rule does with a persistent forward discount.
+
+## Out-of-sample discipline
+
+The out-of-sample results are constructed to avoid look-ahead bias, and the
+details matter more than the numbers.
+
+- The 48 months from January 1991 to December 1994 are a holdout used only to
+  initialize the strategies. No performance statistic is computed on them.
+- Portfolio weights at each date use only data observable at that date.
+  Covariance forecasts are EWMA estimates from the past. Return forecasts are
+  either expanding-window means or Fama-MacBeth premia estimated on prior data.
+- Signals formed at the end of month t are matched to returns realized in month
+  t plus one. The alignment is done in one place and is explicit in the code.
+- In-sample and out-of-sample results are reported side by side rather than
+  separately, so the cost of not knowing the future is visible.
+
+## Running it
+
+The analysis runs on simulated data with no credentials and no database access.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+python main.py --synthetic
 ```
 
-**2. Run the entire analysis in one go:**
+This writes simulated input panels into `data/`, runs the whole pipeline, prints
+every table, and saves figures to `figures/`. The simulated panels match the
+real ones in schema, index and row count, so every code path runs. They do not
+reproduce the numbers above, and they are not meant to. The generator is
+[scripts/make_synthetic_data.py](scripts/make_synthetic_data.py) and it is
+reproducible from a seed.
+
+To run the tests:
 
 ```bash
+pytest
+```
+
+With real data, if you have WRDS and FRED credentials:
+
+```bash
+pip install -r requirements.txt -r requirements-data.txt
+cp .env.example .env          # then fill in WRDS_USERNAME and FRED_API_KEY
+python -m fx_factors.load_data --reload
 python main.py
 ```
 
-This recomputes every table and figure from the cached data and prints all
-results to the console (summary statistics, the three factors with skewness,
-the factor regressions, and the in-/out-of-sample portfolios). Figures are
-written to `figures/` and intermediate tables to `data/`.
+Individual steps can be run on their own, for example
+`python -m fx_factors.carry_strategies`.
 
-> Requires Python **3.12 or newer**. `requirements.txt` installs the core
-> scientific stack (numpy, pandas, matplotlib, scipy, statsmodels, pyarrow)
-> plus the data-loading packages (wrds, psycopg2, fredapi, python-dotenv,
-> sqlalchemy). The data-loading packages are only needed if you want to rebuild
-> the datasets from scratch — running `main.py` does not require them.
-
-## Setup with uv (used for development)
-
-The project was developed with [uv](https://docs.astral.sh/uv/), which manages
-both Python and dependencies. This is optional — the pip instructions above are
-sufficient to run everything.
-
-**1. Install uv** (if you don't have it):
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-Then restart your terminal so the `uv` command is available.
-
-**2. Create the virtual environment and install dependencies:**
-
-```bash
-uv sync
-```
-
-This automatically uses Python 3.12 and installs everything listed in `pyproject.toml`.
+Requires Python 3.12 or newer. Figures are rendered with LaTeX when a `latex`
+binary is available and fall back to matplotlib's serif renderer otherwise.
 
 ## Data
 
-The three source datasets are **already cached in `data/`**, so the analysis
-runs out of the box. You do not need to run `load_data.py` to grade the
-project.
+| Source | Series | License |
+| --- | --- | --- |
+| WRDS, Datastream `ds2fxrate` | Spot and one-month forward rates | Licensed, not redistributable |
+| FRED | OECD short-term interest rates, `IRSTCI01` family | US federal, public domain |
 
-Re-downloading the data is only needed if you want to rebuild it from scratch.
-The required packages (`wrds`, `psycopg2`, `fredapi`, `python-dotenv`,
-`sqlalchemy`) are installed by `requirements.txt`; you additionally need
-`WRDS_USERNAME`, `WRDS_PASSWORD` (or `~/.pgpass`) and `FRED_API_KEY` in a
-`.env` file (copy `.env.example` to `.env`):
+Sample period 1990-12 to 2024-12 at monthly frequency. Currencies are AUD, CAD,
+EUR, GBP, JPY and NZD, all quoted against the USD. Excess returns are computed
+as the spot return plus the foreign interest rate less the USD interest rate.
+The euro series splices German rates up to December 1998 and euro-area rates
+from January 1999.
 
-```bash
-uv run load_data.py            # uses cached raw_data.parquet if available
-uv run load_data.py --reload   # force re-download from WRDS & FRED
+**No WRDS data is published in this repository.** WRDS data is licensed and its
+redistribution is prohibited, so no spot, forward or excess-return panel derived
+from it is included here. That is why the default path uses simulated inputs.
+The figures and the tables in `docs/` are aggregate results computed from the
+real data, which is the same standard a published paper follows when it reports
+results without shipping its data. Anyone with a WRDS subscription can rebuild
+the full panel with [fx_factors/load_data.py](fx_factors/load_data.py).
+
+## Repository layout
+
+```
+fx_factors/          analysis modules, one per step, each exposing run()
+  load_data.py       builds the panel from WRDS and FRED
+  paths.py           project paths, overridable for tests
+scripts/             synthetic data generator
+tests/               smoke tests, run on synthetic data
+docs/figures/        figures from the real data run
+docs/results/        result tables from the real data run
+main.py              entry point, runs everything in order
 ```
 
-The script produces three files in `data/`:
+## Authors
 
-| File                               | Description                      | Period             | Rows |
-| ---------------------------------- | -------------------------------- | ------------------ | ---- |
-| `raw_data.parquet`               | Spot, forward, interest rates    | 1990-12 – 2024-12 | 409  |
-| `excess_returns_eval.parquet`    | Evaluation sample excess returns | 1995-01 – 2024-12 | 360  |
-| `excess_returns_holdout.parquet` | Holdout sample (strategy init)   | 1991-01 – 1994-12 | 48   |
+The project was built by four people. Contributions are taken from the commit
+history.
 
-Loading the datasets in your code:
+- **Philipp Weder** ([@philippweder](https://github.com/philippweder)) built
+  the WRDS and FRED data pipeline, the shared figure style and the report
+  figures, added the principal-component and correlation diagnostics, and
+  reviewed and merged the other contributions.
+- **Clément Meddeb** ([@clemeddeb](https://github.com/clemeddeb)) implemented
+  the momentum strategies and regression, the dollar strategies and regression,
+  and the out-of-sample conditional mean-variance and Fama-MacBeth analysis.
+- **Axel Turin** implemented the carry strategies and the summary statistics,
+  and refined the conditional volatility and Fama-MacBeth forecasting in the
+  out-of-sample analysis.
+- **Elies Latrech** implemented the in-sample portfolio construction.
 
-```python
-import pandas as pd
-from pathlib import Path
+## Origin
 
-DATA_DIR = Path("data")
+Developed as the term project for FIN-405 Investments at EPFL.
 
-# Evaluation sample (main working dataset)
-eval_df = pd.read_parquet(DATA_DIR / "excess_returns_eval.parquet")
+## License
 
-# Holdout sample (for strategy initialisation)
-holdout_df = pd.read_parquet(DATA_DIR / "excess_returns_holdout.parquet")
-
-# Raw panel (spot, forward, rates) if needed
-raw = pd.read_parquet(DATA_DIR / "raw_data.parquet")
-```
-
-Columns in the excess return files: `excess_AUD`, `excess_CAD`, `excess_EUR`, `excess_GBP`, `excess_JPY`, `excess_NZD`. Index is a monthly `PeriodIndex`.
-
-## Running the code
-
-`main.py` runs the **entire analysis** end to end and prints every result to
-the console in order:
-
-1. Table 1 — currency excess return summary statistics
-2. Carry, momentum and dollar factor performance (incl. skewness)
-3. Table 2 — the six factors side by side
-4. Factor regressions (TS-CARRY on momentum, and on momentum + dollar)
-5. Table 3 — in-sample portfolios and dollar-factor diagnostics
-6. Table 4 — out-of-sample portfolios
-
-With the pip setup:
-
-```bash
-python main.py
-```
-
-Or, equivalently, with uv (which activates the environment for you):
-
-```bash
-uv run main.py
-```
-
-Run it from the project root. It reads the cached source data, recomputes all
-intermediate results, writes the per-table CSV/parquet files into `data/`, and
-saves all figures as PDFs into `figures/`.
-
-You can also run any single section directly, e.g.:
-
-```bash
-python summary_statistics.py
-python carry_strategies.py
-```
-
-## Adding a new dependency
-
-If you need to install a package (e.g. `pandas`):
-
-```bash
-uv add pandas
-```
-
-Then commit the updated `pyproject.toml` and `uv.lock` files so everyone stays in sync.
+MIT. See [LICENSE](LICENSE).

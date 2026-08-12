@@ -22,7 +22,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from plot_style import (
+from fx_factors.paths import DATA_DIR, FIGURES_DIR
+from fx_factors.plot_style import (
     CURRENCY_COLORS,
     FULL_WIDTH,
     add_zlb_band,
@@ -30,8 +31,6 @@ from plot_style import (
     setup_style,
 )
 
-DATA_DIR = Path(__file__).parent / "data"
-FIGURES_DIR = Path(__file__).parent / "figures"
 
 RAW_DATA_PATH = DATA_DIR / "raw_data.parquet"
 EVAL_RETURNS_PATH = DATA_DIR / "excess_returns_eval.parquet"

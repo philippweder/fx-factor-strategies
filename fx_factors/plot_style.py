@@ -38,6 +38,8 @@ import matplotlib as mpl  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
+from fx_factors.paths import PROJECT_ROOT  # noqa: E402
+
 # ---------------------------------------------------------------------------
 # Figure sizes (inches). Matches the LaTeX text width used by the report so
 # figures inserted at \linewidth do not need additional scaling.
@@ -45,6 +47,10 @@ import pandas as pd  # noqa: E402
 FULL_WIDTH = (6.52, 2.75)  # full text width, single panel
 FULL_WIDTH_TALL = (6.52, 3.75)  # full width, two stacked panels
 HALF_WIDTH = (3.2, 2.25)  # half text width, e.g. for 2-up figures
+
+# PNG copies for the README, written alongside the PDFs when FX_FACTORS_PNG=1.
+DOCS_FIGURES_DIR = PROJECT_ROOT / "docs" / "figures"
+PNG_DPI = 150
 
 
 # ---------------------------------------------------------------------------
@@ -170,8 +176,20 @@ def add_zlb_band(
 
 
 def save_pdf(fig, path: Path | str) -> None:
-    """Save figure as PDF at the rcParams-configured dpi/bbox and close it."""
+    """
+    Save figure as PDF at the rcParams-configured dpi/bbox and close it.
+
+    When the environment variable FX_FACTORS_PNG is set to "1", a PNG copy is
+    also written to docs/figures/ at PNG_DPI. GitHub does not render PDFs
+    inline, so the README figures come from that copy.
+    """
     path = Path(path).with_suffix(".pdf")
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
+
+    if os.environ.get("FX_FACTORS_PNG") == "1":
+        png_path = DOCS_FIGURES_DIR / f"{path.stem}.png"
+        png_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(png_path, format="png", dpi=PNG_DPI)
+
     plt.close(fig)

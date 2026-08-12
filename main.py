@@ -1,19 +1,59 @@
-from pathlib import Path
+"""
+main.py
+-------
+Runs the whole analysis end to end and prints every table.
 
-from summary_statistics import run as run_summary_statistics
-from carry_strategies import run as run_carry_strategies
-from momentum_strategies import run as run_momentum_strategies
-from momentum_regression import run_regression
-from dollar_strategy import run as run_dollar_strategies
-from dollar_regression import run_regression as run_dollar_regression
-from in_sample_portfolio import run as run_portfolio_analysis
-from out_of_sample_portfolio import run as run_oos
-from combined_plots import run as run_combined_plots
+Usage:
+  python main.py              # use the datasets already in data/
+  python main.py --synthetic  # regenerate synthetic inputs first, then run
+"""
 
-DATA_DIR = Path(__file__).parent / "data"
+import argparse
+import subprocess
+import sys
+
+from fx_factors.paths import DATA_DIR, PROJECT_ROOT
+from fx_factors.summary_statistics import run as run_summary_statistics
+from fx_factors.carry_strategies import run as run_carry_strategies
+from fx_factors.momentum_strategies import run as run_momentum_strategies
+from fx_factors.momentum_regression import run_regression
+from fx_factors.dollar_strategy import run as run_dollar_strategies
+from fx_factors.dollar_regression import run_regression as run_dollar_regression
+from fx_factors.in_sample_portfolio import run as run_portfolio_analysis
+from fx_factors.out_of_sample_portfolio import run as run_oos
+from fx_factors.combined_plots import run as run_combined_plots
+
+SYNTHETIC_GENERATOR = PROJECT_ROOT / "scripts" / "make_synthetic_data.py"
+
+
+def _generate_synthetic_inputs(seed: int) -> None:
+    """Write simulated input panels into data/ by calling the generator script."""
+    subprocess.run(
+        [sys.executable, str(SYNTHETIC_GENERATOR), "--seed", str(seed)],
+        check=True,
+    )
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Run the currency factor analysis end to end."
+    )
+    parser.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Regenerate simulated input panels in data/ before running.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="Seed for the synthetic data generator (default: 0).",
+    )
+    args = parser.parse_args()
+
+    if args.synthetic:
+        _generate_synthetic_inputs(args.seed)
+
     # ---------------------------------------------------------------------
     # Table 1: Summary statistics
     # ---------------------------------------------------------------------

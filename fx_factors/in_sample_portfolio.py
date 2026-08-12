@@ -26,10 +26,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from plot_style import FULL_WIDTH, save_pdf, setup_style
+from fx_factors.paths import DATA_DIR, FIGURES_DIR
+from fx_factors.plot_style import FULL_WIDTH, save_pdf, setup_style
 
-DATA_DIR = Path(__file__).parent / "data"
-FIGURES_DIR = Path(__file__).parent / "figures"
 
 EXCESS_RETURNS_PATH = DATA_DIR / "excess_returns_eval.parquet"
 CARRY_RETURNS_PATH = DATA_DIR / "carry_returns.parquet"

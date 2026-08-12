@@ -16,8 +16,8 @@ R^{TS-CARRY}_{t+1} = alpha
 import pandas as pd
 import statsmodels.api as sm
 from pathlib import Path
+from fx_factors.paths import DATA_DIR
 
-DATA_DIR = Path(__file__).parent / "data"
 
 CARRY_RETURNS_PATH = DATA_DIR / "carry_returns.parquet"
 MOM_RETURNS_PATH = DATA_DIR / "momentum_returns.parquet"

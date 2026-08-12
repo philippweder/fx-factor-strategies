@@ -1,25 +1,15 @@
-# Dependencies for the project. Install with:
+# Core analysis dependencies. Install with:
 #
 #     pip install -r requirements.txt
 #
-# The analysis (main.py) only needs the core scientific stack; the cached
-# datasets in data/ are enough to reproduce every table and figure.
-#
-# The data-loading group is only required to rebuild the datasets from scratch
-# via load_data.py, which additionally needs WRDS/FRED credentials in a .env
-# file (see .env.example).
+# This is everything needed to run `python main.py --synthetic` and the tests.
+# Rebuilding the real datasets from WRDS and FRED additionally requires
+# requirements-data.txt.
 
-# --- core analysis (main.py) ---
 numpy>=2.0
 pandas>=2.0,<3.0
 matplotlib>=3.8
 scipy>=1.11
 statsmodels>=0.14
 pyarrow>=15.0
-
-# --- data loading (load_data.py only) ---
-wrds>=3.1.6
-psycopg2>=2.9.11
-fredapi>=0.5.2
-python-dotenv>=1.2.2
-sqlalchemy>=2.0
+pytest>=8.0

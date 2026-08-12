@@ -1,8 +1,23 @@
 # Data
+# WRDS-derived panels are licensed and must never be committed.
 *.parquet
 *.png
 *.pdf
 data/*.csv
+data/SYNTHETIC.txt
+
+# Figures and result tables published in the README are aggregate results,
+# not redistributed data, so they are exempt from the rules above.
+!docs/figures/*.png
+!docs/figures/*.svg
+!docs/results/*.csv
+
+# Local tooling and OS junk
+.claude/
+.DS_Store
+
+# Planning notes, not part of the public repository
+PUBLICATION_PLAN.md
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
