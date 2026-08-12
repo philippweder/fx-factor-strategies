@@ -14,6 +14,10 @@ signals.
 Growth of one dollar in each factor strategy, January 1995 to December 2024.
 Shaded bands mark the peak of the global financial crisis and the COVID shock.
 
+The full write-up is [report.pdf](report.pdf). It states the methods, interprets
+every table below, and argues the economics. Start there if you want the
+reasoning rather than the code.
+
 ## Results
 
 Factor strategies, 360 monthly observations from 1995 to 2024. Mean and
@@ -86,7 +90,8 @@ Per-period Fama-MacBeth slope estimates and their expanding averages, 1991 to
 2024. The momentum slope is an order of magnitude smaller than the carry slope
 and is plotted on the same axis to make that comparison direct.
 
-The full set of result tables is in [docs/results](docs/results).
+The full set of result tables is in [docs/results](docs/results), and every one
+of them is discussed in [report.pdf](report.pdf).
 
 ## What is implemented
 
@@ -191,6 +196,7 @@ tests/               smoke tests, run on synthetic data
 docs/figures/        figures from the real data run
 docs/results/        result tables from the real data run
 main.py              entry point, runs everything in order
+report.pdf           the write-up, with methods and interpretation
 ```
 
 ## Authors

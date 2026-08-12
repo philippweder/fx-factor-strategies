@@ -7,10 +7,12 @@ data/*.csv
 data/SYNTHETIC.txt
 
 # Figures and result tables published in the README are aggregate results,
-# not redistributed data, so they are exempt from the rules above.
+# not redistributed data, so they are exempt from the rules above. The write-up
+# reports those same aggregates and contains no panel data.
 !docs/figures/*.png
 !docs/figures/*.svg
 !docs/results/*.csv
+!report.pdf
 
 # Local tooling and OS junk
 .claude/
