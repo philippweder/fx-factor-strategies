@@ -26,7 +26,6 @@ Outputs:
 
 import pandas as pd
 import statsmodels.api as sm
-from pathlib import Path
 from fx_factors.paths import DATA_DIR
 
 

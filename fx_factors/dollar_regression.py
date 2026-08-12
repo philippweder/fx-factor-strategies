@@ -15,7 +15,6 @@ R^{TS-CARRY}_{t+1} = alpha
 
 import pandas as pd
 import statsmodels.api as sm
-from pathlib import Path
 from fx_factors.paths import DATA_DIR
 
 

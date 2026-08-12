@@ -20,7 +20,6 @@ Outputs:
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import matplotlib as mpl
 import matplotlib.dates as mdates

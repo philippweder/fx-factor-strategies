@@ -15,7 +15,6 @@ Outputs:
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
