@@ -57,6 +57,15 @@ The out-of-sample gap between the two forecast methods is the main result. Both
 use the same conditional covariance estimate and differ only in how expected
 returns are formed.
 
+![In-sample against out-of-sample cumulative returns](docs/figures/cumulative_portfolio_comparison.png)
+
+Growth of one dollar on a log scale, January 1995 to December 2024, with every
+portfolio at a 10% annualized volatility target. Solid lines are in-sample
+portfolios and dashed lines are the out-of-sample conditional mean-variance
+portfolios. This is the comparison the project is built to support. CCV-FM keeps
+most of the in-sample advantage using only past information, while CCV-Exp gives
+much of it back.
+
 Fama-MacBeth risk premia over the same sample, with Newey-West standard errors:
 the carry premium is 1.84 with a HAC t-statistic of 2.81, and the momentum
 premium is 0.01 with a HAC t-statistic of 1.06.

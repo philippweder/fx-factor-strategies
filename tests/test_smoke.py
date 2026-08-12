@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fx_factors.paths import DATA_DIR, PROJECT_ROOT
+from fx_factors.paths import DATA_DIR, FIGURES_DIR, PROJECT_ROOT
 
 GENERATOR = PROJECT_ROOT / "scripts" / "make_synthetic_data.py"
 
@@ -194,6 +194,17 @@ def test_fama_macbeth_table_shape(pipeline_run):
         "t-stat (HAC)",
     ]
     assert not coefficients.isna().any(axis=None)
+
+
+def test_cross_script_figures_are_written(pipeline_run):
+    """Both summary figures must be produced, not just documented.
+
+    A previous revision documented the portfolio comparison figure but had lost
+    the function that draws it, leaving a stale file on disk that no code could
+    regenerate. This test fails if that happens again.
+    """
+    for stem in ("cumulative_factor_returns", "cumulative_portfolio_comparison"):
+        assert (FIGURES_DIR / f"{stem}.pdf").is_file(), f"{stem}.pdf was not written"
 
 
 def test_portfolios_are_volatility_targeted(pipeline_run):

@@ -31,6 +31,7 @@ from fx_factors.paths import DATA_DIR, FIGURES_DIR
 from fx_factors.plot_style import (
     FACTOR_COLORS,
     FULL_WIDTH,
+    PORTFOLIO_COLORS,
     add_stress_bands,
     save_pdf,
     setup_style,
@@ -45,7 +46,10 @@ CMVE_EXP_PATH = DATA_DIR / "cmve_returns_exp.parquet"
 CMVE_FM_PATH = DATA_DIR / "cmve_returns_fm.parquet"
 
 FACTOR_CUMULATIVE_FIG_PATH = FIGURES_DIR / "cumulative_factor_returns"
+PORTFOLIO_COMPARISON_FIG_PATH = FIGURES_DIR / "cumulative_portfolio_comparison"
+
 FACTOR_ORDER = ["CS-CARRY", "TS-CARRY", "CS-MOM", "TS-MOM", "DOLLAR", "DOLLAR-CARRY"]
+PORTFOLIO_ORDER = ["EW-CCY", "MV-CCY", "MV-FAC", "CCV-Exp", "CCV-FM"]
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +117,61 @@ def plot_cumulative_factor_returns() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Plot 5
+# ---------------------------------------------------------------------------
+def plot_cumulative_portfolio_comparison() -> None:
+    in_sample = _ensure_period_index(pd.read_parquet(PORT_RETURNS_PATH))
+    cmve_exp = _ensure_period_index(pd.read_parquet(CMVE_EXP_PATH))
+    cmve_fm = _ensure_period_index(pd.read_parquet(CMVE_FM_PATH))
+
+    series = pd.concat(
+        [
+            in_sample[["EW-CCY", "MV-CCY", "MV-FAC"]],
+            cmve_exp.rename(columns={cmve_exp.columns[0]: "CCV-Exp"}),
+            cmve_fm.rename(columns={cmve_fm.columns[0]: "CCV-FM"}),
+        ],
+        axis=1,
+    )[PORTFOLIO_ORDER]
+
+    # Common start at January 1995 so the log-scale comparison is meaningful.
+    series = series.dropna()
+    cum = _cumulative_index(series)
+    cum.index = cum.index.to_timestamp()
+
+    fig, (ax, legax) = plt.subplots(
+        1, 2, figsize=FULL_WIDTH, gridspec_kw={"width_ratios": [9, 1]}
+    )
+    add_stress_bands(ax, annotate=True)
+
+    for col in PORTFOLIO_ORDER:
+        ax.plot(
+            cum.index,
+            cum[col],
+            color=PORTFOLIO_COLORS[col],
+            linewidth=1.6 if col.startswith("CCV") else 1.3,
+            linestyle="--" if col.startswith("CCV") else "-",
+            label=col,
+        )
+
+    ax.set_yscale("log")
+    ax.set_xlabel("Year")
+    ax.set_ylabel(r"Growth of \$1 (log scale)")
+    _format_year_axis(ax)
+    ax.axhline(1.0, color="black", linewidth=0.6, alpha=0.6)
+
+    h, l = ax.get_legend_handles_labels()
+    legax.axis("off")
+    legax.legend(
+        h,
+        l,
+        loc="center",
+        ncol=1,
+        frameon=False,
+    )
+    save_pdf(fig, PORTFOLIO_COMPARISON_FIG_PATH)
+
+
+# ---------------------------------------------------------------------------
 # Entry points
 # ---------------------------------------------------------------------------
 def run() -> None:
@@ -120,7 +179,11 @@ def run() -> None:
     setup_style()
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     plot_cumulative_factor_returns()
-    print("Saved figures/cumulative_factor_returns.pdf")
+    plot_cumulative_portfolio_comparison()
+    print(
+        "Saved figures/cumulative_factor_returns.pdf and "
+        "figures/cumulative_portfolio_comparison.pdf"
+    )
 
 
 def main() -> None:
